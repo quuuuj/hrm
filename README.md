@@ -253,7 +253,7 @@ hrm/
 ├── docker/
 │   └── local/                      # 本地中间件一键启动编排（docker-compose.yml）
 ├── docs/
-│   └── import/                     # 员工、考勤、加班、薪资导入样例 Excel
+│   └── import/                     # 员工、考勤、加班、薪资、文件导入样例 Excel
 ├── hrm-admin/                      # 前端工程 (Vue 2.6 + Element UI)
 │   ├── public/                     # 页面模板与图标资源
 │   └── src/

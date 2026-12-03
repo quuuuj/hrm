@@ -29,9 +29,6 @@ public class StaffDocsVO implements Serializable {
     @Schema(description = "文件原名称")
     private String oldName;
 
-    @Schema(description = "文件md5信息")
-    private String md5;
-
     @Schema(description = "文件大小kB")
     private Long size;
 

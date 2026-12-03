@@ -23,8 +23,10 @@
 
     <div style="margin-bottom: 10px">
       <!-- 通用Excel导入 -->
-      <el-upload v-permission="['system:docs:import']" :action="importApi" :headers="headers" :with-credentials="true" accept="xlsx" :show-file-list="false" :multiple="false"
+      <el-upload v-permission="['system:docs:import']" :action="importApi" :headers="headers" :with-credentials="true" accept=".xlsx" :show-file-list="false" :multiple="false"
                  :on-success="handleImportSuccess"
+                 :on-error="handleImportError"
+                 :before-upload="beforeImport"
                  style="display:inline-block;">
         <el-button type="success" size="mini">
           导入 <i class="el-icon-bottom"></i>
@@ -281,13 +283,70 @@ export default {
         }
       })
     },
-    handleImportSuccess (response) {
-      if (response.code === 200) {
-        this.$message.success('数据导入成功！')
-        this.loading()
-      } else {
-        this.$message.error('数据导入失败！')
+    /** 上传前预检：格式与大小，避免把必然被后端拒绝的文件传上去 */
+    beforeImport (file) {
+      if (!/\.xlsx$/i.test(file.name)) {
+        this.$message.error('仅支持 .xlsx 格式，请将文件另存为 xlsx 后重试')
+        return false
       }
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件超过 20MB，请拆分后再导入')
+        return false
+      }
+      return true
+    },
+    /**
+     * 导入结果：合法行已入库，跳过行由 failedCount / errors 回报。
+     * 部分失败按 warning 提示并弹出明细，避免用户以为全部导入成功。
+     */
+    handleImportSuccess (response) {
+      if (response.code !== 200) {
+        this.$message.error(response.message || '数据导入失败')
+        return
+      }
+      const result = response.data || {}
+      const successCount = result.successCount || 0
+      const failedCount = result.failedCount || 0
+      if (failedCount > 0) {
+        this.$message({
+          type: 'warning',
+          duration: 5000,
+          message: `导入完成：成功 ${successCount} 条，跳过 ${failedCount} 条`
+        })
+        this.showImportErrors(result.errors)
+      } else {
+        this.$message.success(`成功导入 ${successCount} 条`)
+      }
+      this.loading()
+    },
+    /** el-upload 的 error 里是 axios 错误，后端 message 在 response.data */
+    handleImportError (err) {
+      let message = '数据导入失败'
+      try {
+        const body = JSON.parse(err.message)
+        message = body.message || message
+      } catch (e) {
+        // 非 JSON 响应，保留默认文案
+      }
+      this.$message.error(message)
+    },
+    /** 弹出跳过行明细；后端只回传前若干条，齐了就不再截断提示 */
+    showImportErrors (errors) {
+      if (!errors || errors.length === 0) return
+      const rows = errors
+        .map(item => `第 ${item.rowNum} 行：${this.escapeHtml(item.message)}`)
+        .join('<br/>')
+      this.$alert(rows, '跳过的行', {
+        dangerouslyUseHTMLString: true,
+        confirmButtonText: '知道了'
+      })
+    },
+    /** 明细来自后端，转义后再拼 HTML，避免把单元格内容当成标签渲染 */
+    escapeHtml (text) {
+      return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
     },
     handleUploadSuccess () {
       this.loading()

@@ -95,7 +95,7 @@ public class DocsController {
     @Operation(summary = "数据导入接口")
     @PostMapping("/import")
     @PreAuthorize("hasAnyAuthority('system:docs:import')")
-    public ResponseDTO imp(MultipartFile file) throws IOException {
+    public ResponseDTO imp(MultipartFile file) {
         return this.docsService.imp(file);
     }
 
@@ -111,7 +111,7 @@ public class DocsController {
     @Operation(summary = "头像下载")
     @GetMapping("/avatar/{filename}")
     public void getAvatar(@PathVariable String filename, HttpServletResponse response) throws IOException {
-        this.docsService.download(filename, response);
+        this.docsService.downloadAvatar(filename, response);
     }
 
     // ========== 分片上传（合并由本接口完成，分片协议在 /file-upload）==========
