@@ -68,14 +68,32 @@ public class EasyExcelUtil {
      * @return 解析后的数据列表
      */
     public static <T> List<T> read(InputStream inputStream, int headRowNumber, Class<T> clazz) {
+        return read(inputStream, headRowNumber, clazz, true);
+    }
+
+    /**
+     * 同步读取 Excel，可选择是否忽略空行。
+     *
+     * <p>需要按行号回报错误时传 {@code ignoreEmptyRow = false}：默认会丢掉空行，
+     * 导致表头之后的行号与实际表格对不上（表格中间夹了空行时尤甚）。</p>
+     *
+     * @param inputStream    Excel 文件输入流
+     * @param headRowNumber  表头行号（从 1 开始）
+     * @param clazz          Excel 行对应的 DTO 类型
+     * @param ignoreEmptyRow 是否丢弃空行
+     * @return 解析后的数据列表
+     */
+    public static <T> List<T> read(InputStream inputStream, int headRowNumber, Class<T> clazz,
+                                   boolean ignoreEmptyRow) {
         BufferedInputStream bufferedInputStream = ensureSupportedExcelStream(inputStream);
         List<T> rows = EasyExcel.read(bufferedInputStream)
                 .head(clazz)
                 .headRowNumber(headRowNumber)
+                .ignoreEmptyRow(ignoreEmptyRow)
                 .sheet()
                 .doReadSync();
         if (rows.isEmpty()) {
-            throw new IllegalArgumentException("Excel file has no data rows");
+            throw new IllegalArgumentException("Excel 文件中没有数据行");
         }
         return rows;
     }
@@ -90,10 +108,10 @@ public class EasyExcelUtil {
             int len = bufferedInputStream.read(header);
             bufferedInputStream.reset();
             if (len < 4 || header[0] != 0x50 || header[1] != 0x4B) {
-                throw new IllegalArgumentException("Only valid xlsx files are supported");
+                throw new IllegalArgumentException("仅支持 xlsx 格式，请将文件另存为 xlsx 后重试");
             }
         } catch (IOException e) {
-            throw new IllegalArgumentException("Failed to read Excel file", e);
+            throw new IllegalArgumentException("Excel 文件读取失败", e);
         }
         return bufferedInputStream;
     }

@@ -79,6 +79,7 @@
               value-format="yyyy-MM-dd"
               placeholder="请选择生日"
               v-model="infoForm.formData.birthday"
+              :picker-options="birthdayPickerOptions"
             />
           </el-form-item>
         </el-form-item>
@@ -390,6 +391,12 @@ export default {
       infoForm: {
         isShow: false,
         formData: {}
+      },
+      // 生日不能选择未来日期，否则后端算年龄会抛异常
+      birthdayPickerOptions: {
+        disabledDate (time) {
+          return time.getTime() > Date.now()
+        }
       },
       pwdForm: {
         isShow: false,

@@ -6,7 +6,7 @@
           <div class="user">
 
             <el-upload style="margin-bottom: -120px;margin-right: -10px"
-                       :action="uploadApi" :headers="headers" :show-file-list="false" :multiple="false"
+                       :action="uploadApi" :headers="headers" :with-credentials="true" :show-file-list="false" :multiple="false"
                        :on-success="handleUploadSuccess"
                        :limit="1">
               <i class="el-icon-edit"></i>

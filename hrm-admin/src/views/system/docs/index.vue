@@ -23,7 +23,7 @@
 
     <div style="margin-bottom: 10px">
       <!-- 通用Excel导入 -->
-      <el-upload v-permission="['system:docs:import']" :action="importApi" :headers="headers" accept="xlsx" :show-file-list="false" :multiple="false"
+      <el-upload v-permission="['system:docs:import']" :action="importApi" :headers="headers" :with-credentials="true" accept="xlsx" :show-file-list="false" :multiple="false"
                  :on-success="handleImportSuccess"
                  style="display:inline-block;">
         <el-button type="success" size="mini">

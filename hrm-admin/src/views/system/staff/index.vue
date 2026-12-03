@@ -18,6 +18,7 @@
               value-format="yyyy-MM-dd"
               placeholder="请选择生日  "
               v-model="dialogForm.formData.birthday"
+              :picker-options="birthdayPickerOptions"
             />
           </el-form-item>
         </el-form-item>
@@ -97,7 +98,7 @@
 
     <div style="margin-bottom: 10px">
       <el-upload v-permission="['system:staff:import']" :action="importApi" :headers="headers" accept="xlsx" :show-file-list="false"
-                 :on-success="handleImportSuccess" :multiple="false"
+                 :with-credentials="true" :on-success="handleImportSuccess" :on-error="handleImportError" :multiple="false"
                  style="display:inline-block;">
         <el-button type="success" size="mini"
         >导入 <i class="el-icon-bottom"></i>
@@ -281,6 +282,12 @@ export default {
         type: 'add', // add为新增，edit为编辑
         isShow: false,
         formData: {}
+      },
+      // 生日不能选择未来日期，否则后端算年龄会抛异常
+      birthdayPickerOptions: {
+        disabledDate (time) {
+          return time.getTime() > Date.now()
+        }
       },
       searchForm: {
         formData: {}
@@ -468,11 +475,16 @@ export default {
     },
     handleImportSuccess (response) {
       if (response.code === 200) {
-        this.$message.success('数据导入成功！')
+        this.$message.success('数据导入成功，共 ' + response.data.successCount + ' 条！')
         this.search()
       } else {
-        this.$message.error('数据导入失败！')
+        // 后端把校验失败的行按行号汇总在 message 里，直接展示，方便对照表格修改
+        this.$message.error(response.message || '数据导入失败！')
       }
+    },
+    // 文件类型不对、超时等网络层错误
+    handleImportError () {
+      this.$message.error('数据导入失败，请检查文件格式后重试！')
     },
     selectRole (id) {
       this.staffId = id

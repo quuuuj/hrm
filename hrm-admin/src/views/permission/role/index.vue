@@ -55,7 +55,7 @@
     </el-dialog>
 
     <div style="margin-bottom: 10px">
-      <el-upload v-permission="['permission:role:import']" :action="importApi" :headers="headers" accept="xlsx" :show-file-list="false"
+      <el-upload v-permission="['permission:role:import']" :action="importApi" :headers="headers" :with-credentials="true" accept="xlsx" :show-file-list="false"
                  :on-success="handleImportSuccess" :multiple="false"
                  style="display:inline-block;">
         <el-button type="success" size="mini"
