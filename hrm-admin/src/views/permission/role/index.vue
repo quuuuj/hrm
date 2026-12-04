@@ -55,16 +55,6 @@
     </el-dialog>
 
     <div style="margin-bottom: 10px">
-      <el-upload v-permission="['permission:role:import']" :action="importApi" :headers="headers" :with-credentials="true" accept="xlsx" :show-file-list="false"
-                 :on-success="handleImportSuccess" :multiple="false"
-                 style="display:inline-block;">
-        <el-button type="success" size="mini"
-        >导入 <i class="el-icon-bottom"></i>
-        </el-button>
-      </el-upload>
-      <el-button v-permission="['permission:role:export']" type="warning" size="mini" @click="handleExport" style="margin-left: 10px"
-      >导出 <i class="el-icon-top"></i>
-      </el-button>
       <el-button v-permission="['permission:role:add']" type="primary" @click="handleAdd" size="mini"
       >新增 <i class="el-icon-circle-plus-outline"></i>
       </el-button>
@@ -158,16 +148,12 @@ import {
   deleteBatch,
   del,
   edit,
-  getImportApi,
   list,
   queryByRoleId,
-  setMenu,
-  exp
+  setMenu
 } from '@/api/role'
 
 import { queryAll } from '@/api/menu'
-import { mapGetters } from 'vuex'
-import { write } from '@/utils/docs'
 
 export default {
   name: 'Role',
@@ -198,16 +184,6 @@ export default {
       },
       ids: [],
       roleId: 0 // 默认为0
-    }
-  },
-  computed: {
-    ...mapGetters(['token']),
-    headers () {
-      return this.token ? { Authorization: 'Bearer ' + this.token } : {}
-    },
-    // 获取导入数据的接口
-    importApi () {
-      return getImportApi()
     }
   },
   methods: {
@@ -320,21 +296,6 @@ export default {
           this.$message.error('获取数据失败！')
         }
       })
-    },
-    // 导出数据
-    handleExport () {
-      const filename = '角色信息表'
-      exp(filename).then(response => {
-        write(response, filename + '.xlsx')
-      })
-    },
-    handleImportSuccess (response) {
-      if (response.code === 200) {
-        this.$message.success('数据导入成功！')
-        this.search()
-      } else {
-        this.$message.error('数据导入失败！')
-      }
     },
     // 选择菜单
     selectMenu (id) {

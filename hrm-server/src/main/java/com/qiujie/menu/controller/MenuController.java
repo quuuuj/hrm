@@ -7,12 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.List;
 
 
@@ -71,20 +66,6 @@ public class MenuController {
     @PreAuthorize("hasAnyAuthority('permission:menu:list','permission:menu:search')")
     public ResponseDTO list(@RequestParam(defaultValue = "1") Integer current, @RequestParam(defaultValue = "10") Integer size, String name) {
         return this.menuService.list(current, size, name);
-    }
-
-    @Operation(summary = "数据导出接口")
-    @GetMapping("/export/{filename}")
-    @PreAuthorize("hasAnyAuthority('permission:menu:export')")
-    public void export(HttpServletResponse response,@PathVariable  String filename) throws IOException {
-         this.menuService.export(response,filename);
-    }
-
-    @Operation(summary = "数据导入接口")
-    @PostMapping("/import")
-    @PreAuthorize("hasAnyAuthority('permission:menu:import')")
-    public ResponseDTO imp(MultipartFile file) throws IOException {
-        return this.menuService.imp(file);
     }
 
     @Operation(summary = "查询所有")

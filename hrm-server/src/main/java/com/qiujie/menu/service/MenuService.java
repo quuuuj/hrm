@@ -8,16 +8,11 @@ import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
 import com.qiujie.menu.entity.Menu;
 import com.qiujie.menu.mapper.MenuMapper;
-import com.qiujie.util.HutoolExcelUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.*;
 
 /**
@@ -128,34 +123,6 @@ public class MenuService extends ServiceImpl<MenuMapper, Menu> {
         map.put("total", page.getTotal());
         map.put("list", firstList);
         return Response.success(map);
-    }
-
-    /**
-     * 数据导出
-     *
-     * @param response
-     * @return
-     */
-    public void export(HttpServletResponse response, String filename) throws IOException {
-        List<Menu> list = list();
-        HutoolExcelUtil.writeExcel(response, list, filename, Menu.class);
-    }
-
-    /**
-     * 数据导入
-     *
-     * @param file
-     * @return
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public ResponseDTO imp(MultipartFile file) throws IOException {
-        InputStream inputStream = file.getInputStream();
-        List<Menu> list = HutoolExcelUtil.readExcel(inputStream, 1, Menu.class);
-        // IService接口中的方法.批量插入数据
-        if (saveBatch(list)) {
-            return Response.success();
-        }
-        return Response.error();
     }
 
     public ResponseDTO queryByStaffId(Integer id) {

@@ -8,11 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.List;
 
 
@@ -78,20 +74,6 @@ public class RoleController {
     @PreAuthorize("hasAnyAuthority('permission:role:list','permission:role:search')")
     public ResponseDTO list(@RequestParam(defaultValue = "1") Integer current, @RequestParam(defaultValue = "10") Integer size, String name) {
         return this.roleService.list(current, size, name);
-    }
-
-    @Operation(summary = "数据导出接口")
-    @GetMapping("/export/{filename}")
-    @PreAuthorize("hasAnyAuthority('permission:role:export')")
-    public void export(HttpServletResponse response,@PathVariable  String filename) throws IOException {
-         this.roleService.export(response,filename);
-    }
-
-    @Operation(summary = "数据导入接口")
-    @PostMapping("/import")
-    @PreAuthorize("hasAnyAuthority('permission:role:import')")
-    public ResponseDTO imp(MultipartFile file) throws IOException {
-        return this.roleService.imp(file);
     }
 
     @Operation(summary = "为角色设置菜单")
