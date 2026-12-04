@@ -10,7 +10,6 @@ import com.qiujie.menu.entity.Menu;
 import com.qiujie.menu.mapper.MenuMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.*;
@@ -43,15 +42,6 @@ public class MenuService extends ServiceImpl<MenuMapper, Menu> {
         }
         return Response.error();
     }
-
-    @Transactional(rollbackFor = Exception.class)
-    public ResponseDTO deleteBatch(List<Integer> ids) {
-        if (removeBatchByIds(ids)) {
-            return Response.success();
-        }
-        return Response.error();
-    }
-
 
     public ResponseDTO edit(Menu menu) {
         if (updateById(menu)) {

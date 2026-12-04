@@ -58,19 +58,6 @@
       <el-button v-permission="['permission:role:add']" type="primary" @click="handleAdd" size="mini"
       >新增 <i class="el-icon-circle-plus-outline"></i>
       </el-button>
-      <el-popconfirm
-        style="margin-left: 10px"
-        confirm-button-text='确定'
-        cancel-button-text='我再想想'
-        icon="el-icon-info"
-        icon-color="red"
-        title="你确定删除吗？"
-        @confirm="handleDeleteBatch"
-      >
-        <el-button v-permission="['permission:role:delete']" type="danger" size="mini" slot="reference"
-        >批量删除 <i class="el-icon-remove-outline"></i>
-        </el-button>
-      </el-popconfirm>
     </div>
 
     <!---------------------------------- 搜索 ---------------------------------->
@@ -101,9 +88,7 @@
         row-key="id"
         :header-cell-style="{background: '#eef1f6',color: '#606266',
         textAlign:'center',fontWeight:'bold',borderWidth:'3px'}"
-        @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" width="50" align="center"/>
         <el-table-column prop="code" label="编号" min-width="80" align="center"/>
         <el-table-column prop="name" label="职称" min-width="80" align="center"/>
         <el-table-column prop="remark" label="备注" min-width="200" align="center"/>
@@ -145,7 +130,6 @@
 <script>
 import {
   add,
-  deleteBatch,
   del,
   edit,
   list,
@@ -182,7 +166,6 @@ export default {
           size: 10 // 每页展示的记录数
         }
       },
-      ids: [],
       roleId: 0 // 默认为0
     }
   },
@@ -204,16 +187,6 @@ export default {
           }
         }
       )
-    },
-    handleDeleteBatch () {
-      deleteBatch(this.ids).then(response => {
-        if (response.code === 200) {
-          this.$message.success('批量删除成功！')
-          this.search()
-        } else {
-          this.$message.error('批量删除失败！')
-        }
-      })
     },
     handleEdit (row) {
       this.dialogForm.isShow = true
@@ -270,9 +243,6 @@ export default {
     handleCurrentChange (current) {
       this.table.pageConfig.current = current
       this.search()
-    },
-    handleSelectionChange (list) {
-      this.ids = list.map(item => item.id)
     },
     // 将数据渲染到模板
     loading () {

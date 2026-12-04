@@ -215,19 +215,6 @@
       <el-button v-permission="['system:dept:add']" type="primary" @click="handleAdd" size="mini"
       >新增 <i class="el-icon-circle-plus-outline"></i>
       </el-button>
-      <el-popconfirm
-        style="margin-left: 10px"
-        confirm-button-text='确定'
-        cancel-button-text='我再想想'
-        icon="el-icon-info"
-        icon-color="red"
-        title="你确定删除吗？"
-        @confirm="handleDeleteBatch"
-      >
-        <el-button v-permission="['system:dept:delete']" type="danger" size="mini" slot="reference"
-        >批量删除 <i class="el-icon-remove-outline"></i>
-        </el-button>
-      </el-popconfirm>
     </div>
 
     <!------------------------ 搜索 ---------------------->
@@ -257,9 +244,7 @@
         row-key="id"
         :header-cell-style="{background: '#eef1f6',color: '#606266',
         textAlign:'center',fontWeight:'bold',borderWidth:'3px'}"
-        @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" width="50" align="center"/>
         <el-table-column prop="name" label="名称" min-width="125" align="center"/>
         <el-table-column prop="createTime" label="成立时间" min-width="150" align="center"/>
         <el-table-column prop="morStartTime" label="上午上班时间" min-width="125" align="center"/>
@@ -282,7 +267,7 @@
               cancel-button-text='我再想想'
               icon="el-icon-info"
               icon-color="red"
-              title="你确定删除吗？"
+              :title="deleteTitle(scope.row)"
               @confirm="handleDelete(scope.row.id)"
             >
               <el-button v-permission="['system:dept:delete']" size="mini" type="danger" slot="reference"
@@ -312,7 +297,6 @@
 <script>
 import {
   add,
-  deleteBatch,
   del,
   edit,
   list
@@ -421,7 +405,6 @@ export default {
           size: 10 // 每页展示的记录数
         }
       },
-      ids: [],
       settingDialog: {
         isShow: false,
         leaveForm: {
@@ -589,6 +572,10 @@ export default {
         this.$refs.dialogSubForm.clearValidate()
       })
     },
+    // 删除父部门会连带删除其下属子部门，只有这种情况才提示
+    deleteTitle (row) {
+      return row.parentId === 0 ? '删除后其下属子部门将一并删除，确定吗？' : '你确定删除吗？'
+    },
     handleDelete (id) {
       del(id).then(
         response => {
@@ -596,20 +583,11 @@ export default {
             this.$message.success('删除成功！')
             this.search()
           } else {
-            this.$message.error('删除失败！')
+            // 透出后端给出的拦截原因，如“部门「xx」下存在员工，无法删除”
+            this.$message.error(response.message || '删除失败！')
           }
         }
       )
-    },
-    handleDeleteBatch () {
-      deleteBatch(this.ids).then(response => {
-        if (response.code === 200) {
-          this.$message.success('批量删除成功！')
-          this.search()
-        } else {
-          this.$message.error('批量删除失败！')
-        }
-      })
     },
     handleEdit (row) {
       this.dialogForm.isShow = true
@@ -711,9 +689,6 @@ export default {
       this.table.pageConfig.current = current
       this.search()
     },
-    handleSelectionChange (list) {
-      this.ids = list.map(item => item.id)
-    },
     // 将数据渲染到模板
     loading () {
       queryAllOvertime().then(response => {
@@ -737,18 +712,7 @@ export default {
           this.$message.error('获取数据失败！')
         }
       })
-      list({
-        current: this.table.pageConfig.current,
-        size: this.table.pageConfig.size,
-        name: this.searchForm.formData.name
-      }).then(response => {
-        if (response.code === 200) {
-          this.table.tableData = response.data.list
-          this.table.pageConfig.total = response.data.total
-        } else {
-          this.$message.error(response.message)
-        }
-      })
+      this.search()
     }
   },
   created () {

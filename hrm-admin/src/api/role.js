@@ -27,13 +27,6 @@ export const del = (id) => {
   })
 }
 
-export const deleteBatch = (ids) => {
-  return request({
-    url: url + '/batch/' + ids,
-    method: 'delete'
-  })
-}
-
 export const edit = (data) => {
   return request({
     url: url,

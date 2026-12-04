@@ -41,14 +41,6 @@ public class RoleService extends ServiceImpl<RoleMapper, Role> {
         return Response.error();
     }
 
-    public ResponseDTO deleteBatch(List<Integer> ids) {
-        if (removeBatchByIds(ids)) {
-            return Response.success();
-        }
-        return Response.error();
-    }
-
-
     public ResponseDTO edit(Role role) {
         if (updateById(role)) {
             return Response.success();

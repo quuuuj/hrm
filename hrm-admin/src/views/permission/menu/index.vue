@@ -59,19 +59,6 @@
       <el-button v-permission="['permission:menu:add']" type="primary" @click="handleAdd" size="mini"
       >新增 <i class="el-icon-circle-plus-outline"></i>
       </el-button>
-      <el-popconfirm
-        style="margin-left: 10px"
-        confirm-button-text='确定'
-        cancel-button-text='我再想想'
-        icon="el-icon-info"
-        icon-color="red"
-        title="你确定删除吗？"
-        @confirm="handleDeleteBatch"
-      >
-        <el-button v-permission="['permission:menu:delete']" type="danger" size="mini" slot="reference"
-        >批量删除 <i class="el-icon-remove-outline"></i>
-        </el-button>
-      </el-popconfirm>
     </div>
 
     <!-- 搜索 -->
@@ -102,9 +89,7 @@
         row-key="id"
         :header-cell-style="{background: '#eef1f6',color: '#606266',
         textAlign:'center',fontWeight:'bold',borderWidth:'3px'}"
-        @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" width="50" align="center"/>
         <el-table-column prop="code" label="编号" min-width="200"  />
         <el-table-column prop="name" label="名称" min-width="160" align="center" />
         <el-table-column prop="icon" label="图标" min-width="160" align="center">
@@ -163,7 +148,7 @@
   </div>
 </template>
 <script>
-import { add, deleteBatch, del, edit, list } from '@/api/menu'
+import { add, del, edit, list } from '@/api/menu'
 
 export default {
   name: 'Menu',
@@ -221,8 +206,7 @@ export default {
           current: 1, // 起始页
           size: 10 // 每页展示的记录数
         }
-      },
-      ids: []
+      }
     }
   },
   methods: {
@@ -267,16 +251,6 @@ export default {
           }
         }
       )
-    },
-    handleDeleteBatch () {
-      deleteBatch(this.ids).then(response => {
-        if (response.code === 200) {
-          this.$message.success('批量删除成功！')
-          this.loading()
-        } else {
-          this.$message.error('批量删除失败！')
-        }
-      })
     },
     handleEdit (row) {
       this.dialogForm.type = 'edit'
@@ -331,9 +305,6 @@ export default {
     handleCurrentChange (current) {
       this.table.pageConfig.current = current
       this.loading()
-    },
-    handleSelectionChange (list) {
-      this.ids = list.map(item => item.id)
     },
     handleStatusChange (row) {
       edit(row)

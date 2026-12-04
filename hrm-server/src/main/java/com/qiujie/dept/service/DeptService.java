@@ -17,11 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -58,36 +63,41 @@ public class DeptService extends ServiceImpl<DeptMapper, Dept> {
         return this.deptMapper.selectCount(new QueryWrapper<Dept>().eq("code", code)) == 0;
     }
 
-    public ResponseDTO delete(Integer id) {
-        // 级联检查：是否存在子部门
-        Long childCount = this.deptMapper.selectCount(new QueryWrapper<Dept>().eq("parent_id", id));
-        if (childCount > 0) {
-            return Response.error("该部门下存在子部门，无法删除");
-        }
-        // 级联检查：是否存在关联员工
-        Long staffCount = this.deptMapper.countStaffByDeptId(id);
-        if (staffCount > 0) {
-            return Response.error("该部门下存在员工，无法删除");
-        }
-        if (removeById(id)) {
-            return Response.success();
-        }
-        return Response.error();
-    }
-
+    /**
+     * 删除单个部门，连同其下属子孙部门一并删除。
+     * 只要删除范围内任一部门仍有在职员工，则整体拒绝，不做部分删除。
+     */
     @Transactional(rollbackFor = Exception.class)
-    public ResponseDTO deleteBatch(List<Integer> ids) {
-        for (Integer id : ids) {
-            Long childCount = this.deptMapper.selectCount(new QueryWrapper<Dept>().eq("parent_id", id));
-            if (childCount > 0) {
-                return Response.error("部门ID=" + id + "下存在子部门，无法删除");
-            }
-            Long staffCount = this.deptMapper.countStaffByDeptId(id);
-            if (staffCount > 0) {
-                return Response.error("部门ID=" + id + "下存在员工，无法删除");
+    public ResponseDTO delete(Integer id) {
+        // 一次查出全部有效部门，在内存中构建 id → 部门、parentId → 子部门 id 两张表
+        List<Dept> all = this.deptMapper.selectIdAndParentId();
+        Map<Integer, Dept> deptMap = all.stream()
+                .collect(Collectors.toMap(Dept::getId, dept -> dept));
+        Map<Integer, List<Integer>> childrenMap = all.stream()
+                .collect(Collectors.groupingBy(Dept::getParentId,
+                        Collectors.mapping(Dept::getId, Collectors.toList())));
+
+        if (!deptMap.containsKey(id)) {
+            return Response.error("部门 ID=" + id + " 不存在或已删除");
+        }
+        // 从该部门出发按 parentId 展开，得到「部门 + 全部子孙部门」
+        Set<Integer> targetIds = new LinkedHashSet<>();
+        Deque<Integer> queue = new ArrayDeque<>();
+        queue.add(id);
+        while (!queue.isEmpty()) {
+            Integer deptId = queue.poll();
+            if (targetIds.add(deptId)) {
+                queue.addAll(childrenMap.getOrDefault(deptId, Collections.emptyList()));
             }
         }
-        if (removeBatchByIds(ids)) {
+        // 级联检查：范围内任一部门有在职员工则整体拦截，提示具体部门
+        for (Integer deptId : targetIds) {
+            Long staffCount = this.deptMapper.countStaffByDeptId(deptId);
+            if (staffCount != null && staffCount > 0) {
+                return Response.error("部门「" + deptMap.get(deptId).getName() + "」下存在员工，无法删除");
+            }
+        }
+        if (removeByIds(new ArrayList<>(targetIds))) {
             return Response.success();
         }
         return Response.error();

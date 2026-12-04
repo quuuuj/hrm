@@ -6,6 +6,8 @@ import com.qiujie.dept.entity.Dept;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.util.List;
+
 /**
  * <p>
  * Mapper 接口
@@ -30,5 +32,11 @@ public interface DeptMapper extends BaseMapper<Dept> {
      */
     @Select("select count(*) from sys_staff where is_deleted = 0 and dept_id = #{deptId}")
     Long countStaffByDeptId(@Param("deptId") Integer deptId);
+
+    /**
+     * 一次性取出全部未删除部门的层级关系，供级联删除在内存中展开子树。
+     */
+    @Select("select id, name, parent_id from sys_dept where is_deleted = 0")
+    List<Dept> selectIdAndParentId();
 
 }

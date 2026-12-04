@@ -43,13 +43,6 @@ public class RoleController {
         return this.roleService.delete(id);
     }
 
-    @Operation(summary = "批量逻辑删除")
-    @DeleteMapping("/batch/{ids}")
-    @PreAuthorize("hasAnyAuthority('permission:role:delete')")
-    public ResponseDTO deleteBatch(@PathVariable List<Integer> ids) {
-        return this.roleService.deleteBatch(ids);
-    }
-
     @Operation(summary = "编辑更新")
     @PutMapping
     @PreAuthorize("hasAnyAuthority('permission:role:edit')")

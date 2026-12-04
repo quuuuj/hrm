@@ -8,8 +8,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-
 
 /**
  * <p>
@@ -37,13 +35,6 @@ public class MenuController {
     @PreAuthorize("hasAnyAuthority('permission:menu:delete')")
     public ResponseDTO deleteById(@PathVariable Integer id) {
         return this.menuService.delete(id);
-    }
-
-    @Operation(summary = "批量逻辑删除")
-    @DeleteMapping("/batch/{ids}")
-    @PreAuthorize("hasAnyAuthority('permission:menu:delete')")
-    public ResponseDTO deleteBatch(@PathVariable List<Integer> ids) {
-        return this.menuService.deleteBatch(ids);
     }
 
     @Operation(summary = "编辑更新")
