@@ -5,10 +5,16 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.qiujie.role.entity.Role;
+import com.qiujie.role.entity.RoleMenu;
+import com.qiujie.role.entity.StaffRole;
 import com.qiujie.role.mapper.RoleMapper;
+import com.qiujie.role.mapper.RoleMenuMapper;
+import com.qiujie.role.mapper.StaffRoleMapper;
 import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
@@ -26,6 +32,11 @@ import java.util.Map;
 @Service
 public class RoleService extends ServiceImpl<RoleMapper, Role> {
 
+    @Autowired
+    private RoleMenuMapper roleMenuMapper;
+
+    @Autowired
+    private StaffRoleMapper staffRoleMapper;
 
     public ResponseDTO add(Role role) {
         if (save(role)) {
@@ -34,11 +45,19 @@ public class RoleService extends ServiceImpl<RoleMapper, Role> {
         return Response.error();
     }
 
+    /**
+     * 删除角色，同时清除该角色授予的菜单与员工绑定关系。
+     * 角色本身是逻辑删除，关联表没有逻辑删除列，必须物理删除——
+     * 否则已删角色仍会通过 join 授出权限，而界面上又看不到它，无法再解绑。
+     */
+    @Transactional(rollbackFor = Exception.class)
     public ResponseDTO delete(Integer id) {
-        if (removeById(id)) {
-            return Response.success();
+        if (!removeById(id)) {
+            return Response.error();
         }
-        return Response.error();
+        this.roleMenuMapper.delete(new QueryWrapper<RoleMenu>().eq("role_id", id));
+        this.staffRoleMapper.delete(new QueryWrapper<StaffRole>().eq("role_id", id));
+        return Response.success();
     }
 
     public ResponseDTO edit(Role role) {

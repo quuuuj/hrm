@@ -312,7 +312,7 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['token']),
+    ...mapGetters(['token', 'permissionList']),
     headers () {
       return this.token ? { Authorization: 'Bearer ' + this.token } : {}
     },
@@ -458,13 +458,17 @@ export default {
         })
         this.deptList = list
       })
-      queryAllRole().then(response => {
-        if (response.code === 200) {
-          this.roleDialog.roleData = response.data
-        } else {
-          this.$message.error('获取角色数据失败！')
-        }
-      })
+      // 角色列表接口已收紧权限，只有能分配角色或能进角色管理页的账号才需要它
+      if (this.permissionList.includes('system:staff:set_role') ||
+        this.permissionList.includes('permission:role:list')) {
+        queryAllRole().then(response => {
+          if (response.code === 200) {
+            this.roleDialog.roleData = response.data
+          } else {
+            this.$message.error('获取角色数据失败！')
+          }
+        })
+      }
     },
     // 导出数据
     handleExport () {

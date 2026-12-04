@@ -21,7 +21,7 @@ public interface MenuMapper extends BaseMapper<Menu> {
             select distinct pm.* from per_menu pm\s
             left join per_role_menu prm on pm.id = prm.menu_id\s
             left join per_role pr on prm.role_id = pr.id\s
-            left join per_staff_role psr on pr.id = psr.role_id where psr.staff_id = #{id} and pm.status = 1 and pm.level < 2 and pm.is_deleted = 0""")
+            left join per_staff_role psr on pr.id = psr.role_id where psr.staff_id = #{id} and pm.status = 1 and pm.level < 2 and pm.is_deleted = 0 and pr.is_deleted = 0""")
     List<Menu> queryByStaffId(@Param("id") Integer id);
 
 
@@ -33,7 +33,7 @@ public interface MenuMapper extends BaseMapper<Menu> {
             select distinct pm.* from per_menu pm\s
             left join per_role_menu prm on pm.id = prm.menu_id\s
             left join per_role pr on prm.role_id = pr.id\s
-            left join per_staff_role psr on pr.id = psr.role_id where psr.staff_id = #{id} and pm.status = 1 and pm.level > 0 and pm.is_deleted = 0""")
+            left join per_staff_role psr on pr.id = psr.role_id where psr.staff_id = #{id} and pm.status = 1 and pm.level > 0 and pm.is_deleted = 0 and pr.is_deleted = 0""")
     List<Menu> queryPermission(@Param("id") Integer id);
 
 }

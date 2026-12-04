@@ -1,6 +1,7 @@
 package com.qiujie.staff.controller;
 
 
+import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
 import com.qiujie.staff.entity.Staff;
 import com.qiujie.role.service.StaffRoleService;
@@ -99,6 +100,10 @@ public class StaffController {
     @PostMapping("/set/{id}")
     @PreAuthorize("hasAnyAuthority('system:staff:set_role')")
     public ResponseDTO setRole(@PathVariable Integer id, @RequestBody List<Integer> roleIds) {
+        // 员工存在性在 staff 模块内校验，避免 role 包反向依赖 staff 包
+        if (this.staffService.getById(id) == null) {
+            return Response.error("员工不存在或已删除");
+        }
         return this.staffRoleService.setRole(id, roleIds);
     }
 

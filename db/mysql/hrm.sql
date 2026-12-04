@@ -525,7 +525,7 @@ CREATE TABLE `per_role_menu`  (
   `role_id` int UNSIGNED NOT NULL COMMENT '角色id',
   `menu_id` int UNSIGNED NOT NULL COMMENT '菜单id',
   PRIMARY KEY (`id`) USING BTREE,
-  KEY `idx_role_menu_role` (`role_id`)
+  UNIQUE INDEX `uk_role_menu`(`role_id`, `menu_id`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 3764 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '角色菜单关系表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------

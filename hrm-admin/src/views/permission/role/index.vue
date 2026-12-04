@@ -166,7 +166,11 @@ export default {
           size: 10 // 每页展示的记录数
         }
       },
-      roleId: 0 // 默认为0
+      roleId: 0, // 默认为0
+      // 库里已授权、但树上表达不出来的菜单 id。
+      // 非叶子节点只能靠子节点带出勾选/半选，若某个父节点被授权而它下面一个子节点都没授权，
+      // 它就会显示成未勾选；保存时若不带回去，就会被整体覆盖的语义静默删除。
+      unrepresentedMenuIds: []
     }
   },
   methods: {
@@ -270,35 +274,45 @@ export default {
     // 选择菜单
     selectMenu (id) {
       this.roleId = id
-      // 将角色所选择的菜单勾选上
+      this.unrepresentedMenuIds = []
+      // 打开对话框会触发 el-tree 首次挂载，必须等 DOM 渲染完再回填，否则 $refs.tree 还是 undefined
       queryByRoleId(this.roleId).then(response => {
         if (response.code === 200) {
-          const leafKeys = [] // 获取叶子节点的key
-          response.data.forEach(item => {
-            // 判断节点是否存在
-            if (this.$refs.tree.getNode(item.menuId)) {
-              if (this.$refs.tree.getNode(item.menuId).isLeaf) {
-                leafKeys.push(item.menuId)
-              }
+          this.menuDialog.isShow = true
+          this.$nextTick(() => {
+            const tree = this.$refs.tree
+            if (!tree) {
+              return
             }
+            const grantedIds = response.data.map(item => item.menuId)
+            // 只回填叶子节点：父节点由 el-tree 根据子节点自动推导勾选/半选
+            const leafKeys = grantedIds.filter(menuId => {
+              const node = tree.getNode(menuId)
+              return node && node.isLeaf
+            })
+            tree.setCheckedKeys(leafKeys)
+            // 勾选 + 半选就是树能表达出来的全部授权，差集即为树表达不出来的父节点授权
+            const represented = new Set(tree.getCheckedKeys().concat(tree.getHalfCheckedKeys()))
+            this.unrepresentedMenuIds = grantedIds.filter(menuId => !represented.has(menuId))
           })
-          this.$refs.tree.setCheckedKeys(leafKeys)
         } else {
           this.$message.error('获取数据失败！')
         }
       })
-      this.menuDialog.isShow = true
     },
     // 设置菜单
     handleSetMenu () {
-      // 选中的和半选中的节点进行合并
-      setMenu(this.roleId, this.$refs.tree.getCheckedKeys().concat(this.$refs.tree.getHalfCheckedKeys())).then(
+      // 选中的和半选中的节点进行合并，再补回树上表达不出来的授权，避免被整体覆盖删掉
+      const menuIds = this.$refs.tree.getCheckedKeys()
+        .concat(this.$refs.tree.getHalfCheckedKeys())
+        .concat(this.unrepresentedMenuIds)
+      setMenu(this.roleId, [...new Set(menuIds)]).then(
         response => {
           if (response.code === 200) {
             this.menuDialog.isShow = false
             this.$message.success('设置权限成功！')
           } else {
-            this.$message.error('设置权限失败！')
+            this.$message.error(response.message || '设置权限失败！')
           }
         })
     }

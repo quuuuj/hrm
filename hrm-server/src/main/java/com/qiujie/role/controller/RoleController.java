@@ -52,12 +52,14 @@ public class RoleController {
 
     @Operation(summary = "查询")
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('permission:role:list','permission:role:search')")
     public ResponseDTO query(@PathVariable Integer id) {
         return this.roleService.query(id);
     }
 
     @Operation(summary = "查询所有")
     @GetMapping("/all")
+    @PreAuthorize("hasAnyAuthority('permission:role:list','system:staff:set_role')")
     public ResponseDTO queryAll(){
         return this.roleService.queryAll();
     }
@@ -78,6 +80,7 @@ public class RoleController {
 
     @Operation(summary = "得到角色所属的菜单")
     @GetMapping("/menu/{id}")
+    @PreAuthorize("hasAnyAuthority('permission:role:list','permission:role:set_menu')")
     public ResponseDTO queryByRoleId(@PathVariable Integer id){
         return this.roleMenuService.queryByRoleId(id);
     }
