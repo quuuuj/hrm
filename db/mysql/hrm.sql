@@ -411,8 +411,6 @@ INSERT INTO `per_menu` VALUES (53, 'dept_add', '增加部门', 'circle-plus-outl
 INSERT INTO `per_menu` VALUES (54, 'dept_delete', '删除部门', 'remove-outline', 'system:dept:delete', 13, 2, 1, NULL, '2024-04-11 22:39:29', '2024-04-11 22:54:36', 0);
 INSERT INTO `per_menu` VALUES (55, 'dept_edit', '编辑', 'edit', 'system:dept:edit', 13, 2, 1, NULL, '2024-04-11 22:40:41', '2024-04-11 22:54:56', 0);
 INSERT INTO `per_menu` VALUES (56, 'dept_search', '查询', 'search', 'system:dept:search', 13, 2, 1, NULL, '2024-04-11 22:42:03', '2024-04-13 11:23:32', 0);
-INSERT INTO `per_menu` VALUES (57, 'dept_import', '导入', 'bottom', 'system:dept:import', 13, 2, 1, NULL, '2024-04-11 22:43:38', '2024-04-11 22:55:24', 0);
-INSERT INTO `per_menu` VALUES (58, 'dept_export', '导出', 'top', 'system:dept:export', 13, 2, 1, NULL, '2024-04-11 22:44:16', '2024-04-11 22:55:34', 0);
 INSERT INTO `per_menu` VALUES (59, 'dept_setting', '部门设置', 'setting', 'system:dept:setting', 13, 2, 1, NULL, '2024-04-11 22:46:56', '2024-04-11 22:56:12', 0);
 INSERT INTO `per_menu` VALUES (60, 'role_add', '增加', 'circle-plus-outline', 'permission:role:add', 3, 2, 1, NULL, '2024-04-11 22:49:53', '2024-04-11 22:56:37', 0);
 INSERT INTO `per_menu` VALUES (61, 'role_delete', '删除', 'remove-outline', 'permission:role:delete', 3, 2, 1, NULL, '2024-04-11 22:50:27', '2024-04-11 22:56:53', 0);
@@ -551,7 +549,6 @@ INSERT INTO `per_role_menu` VALUES (3043, 3, 40);
 INSERT INTO `per_role_menu` VALUES (3044, 3, 53);
 INSERT INTO `per_role_menu` VALUES (3045, 3, 54);
 INSERT INTO `per_role_menu` VALUES (3046, 3, 55);
-INSERT INTO `per_role_menu` VALUES (3047, 3, 57);
 INSERT INTO `per_role_menu` VALUES (3048, 3, 21);
 INSERT INTO `per_role_menu` VALUES (3049, 3, 81);
 INSERT INTO `per_role_menu` VALUES (3050, 3, 82);
@@ -595,8 +592,6 @@ INSERT INTO `per_role_menu` VALUES (3087, 4, 53);
 INSERT INTO `per_role_menu` VALUES (3088, 4, 54);
 INSERT INTO `per_role_menu` VALUES (3089, 4, 55);
 INSERT INTO `per_role_menu` VALUES (3090, 4, 56);
-INSERT INTO `per_role_menu` VALUES (3091, 4, 57);
-INSERT INTO `per_role_menu` VALUES (3092, 4, 58);
 INSERT INTO `per_role_menu` VALUES (3093, 4, 59);
 INSERT INTO `per_role_menu` VALUES (3094, 4, 20);
 INSERT INTO `per_role_menu` VALUES (3095, 4, 77);
@@ -635,8 +630,6 @@ INSERT INTO `per_role_menu` VALUES (3127, 5, 53);
 INSERT INTO `per_role_menu` VALUES (3128, 5, 54);
 INSERT INTO `per_role_menu` VALUES (3129, 5, 55);
 INSERT INTO `per_role_menu` VALUES (3130, 5, 56);
-INSERT INTO `per_role_menu` VALUES (3131, 5, 57);
-INSERT INTO `per_role_menu` VALUES (3132, 5, 58);
 INSERT INTO `per_role_menu` VALUES (3133, 5, 59);
 INSERT INTO `per_role_menu` VALUES (3134, 5, 14);
 INSERT INTO `per_role_menu` VALUES (3135, 5, 19);
@@ -678,8 +671,6 @@ INSERT INTO `per_role_menu` VALUES (3170, 6, 53);
 INSERT INTO `per_role_menu` VALUES (3171, 6, 54);
 INSERT INTO `per_role_menu` VALUES (3172, 6, 55);
 INSERT INTO `per_role_menu` VALUES (3173, 6, 56);
-INSERT INTO `per_role_menu` VALUES (3174, 6, 57);
-INSERT INTO `per_role_menu` VALUES (3175, 6, 58);
 INSERT INTO `per_role_menu` VALUES (3176, 6, 59);
 INSERT INTO `per_role_menu` VALUES (3177, 6, 17);
 INSERT INTO `per_role_menu` VALUES (3178, 6, 15);
@@ -821,8 +812,6 @@ INSERT INTO `per_role_menu` VALUES (3745, 1, 53);
 INSERT INTO `per_role_menu` VALUES (3746, 1, 54);
 INSERT INTO `per_role_menu` VALUES (3747, 1, 55);
 INSERT INTO `per_role_menu` VALUES (3748, 1, 56);
-INSERT INTO `per_role_menu` VALUES (3749, 1, 57);
-INSERT INTO `per_role_menu` VALUES (3750, 1, 58);
 INSERT INTO `per_role_menu` VALUES (3751, 1, 59);
 INSERT INTO `per_role_menu` VALUES (3752, 1, 41);
 INSERT INTO `per_role_menu` VALUES (3753, 1, 62);
@@ -1124,32 +1113,34 @@ CREATE TABLE `sys_dept`  (
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `is_deleted` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '逻辑删除，0未删除，1删除',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  -- 编码是部门稳定标识（DEPT_ 加 6 位数字），只对未删除行唯一：软删除后编码可被复用
+  UNIQUE KEY `uk_dept_code_active` (((CASE WHEN `is_deleted` = 0 THEN `code` END))) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 21 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '部门表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_dept
 -- ----------------------------
-INSERT INTO `sys_dept` VALUES (1, NULL, '运维部门', NULL, NULL, NULL, NULL, NULL, '很好', 0, '2022-03-07 16:15:57', '2022-04-08 12:09:04', 0);
-INSERT INTO `sys_dept` VALUES (2, NULL, '运维1部', '06:00:00', '11:30:00', '13:00:00', '17:00:00', 9.5, '维护服务器', 1, '2022-03-07 16:16:11', '2023-02-17 21:46:15', 0);
-INSERT INTO `sys_dept` VALUES (3, NULL, '运维2部', '06:00:00', '10:30:00', '13:30:00', '17:30:00', 8.5, NULL, 1, '2022-03-07 16:16:30', '2023-01-01 20:06:09', 0);
-INSERT INTO `sys_dept` VALUES (4, NULL, '销售部门', NULL, NULL, NULL, NULL, NULL, NULL, 0, '2022-03-07 16:16:46', '2022-05-06 16:23:09', 0);
-INSERT INTO `sys_dept` VALUES (5, NULL, '销售1部', '06:00:00', '10:00:00', '13:00:00', '16:30:00', 7.5, NULL, 4, '2022-03-07 16:16:57', '2022-05-06 16:23:26', 0);
-INSERT INTO `sys_dept` VALUES (6, NULL, '销售2部', '06:00:00', '10:30:00', '13:30:00', '17:00:00', 8.0, NULL, 4, '2022-03-07 16:17:10', '2022-05-06 16:23:37', 0);
-INSERT INTO `sys_dept` VALUES (7, NULL, '财务部门', NULL, NULL, NULL, NULL, NULL, '财务', 0, '2022-03-07 16:17:40', '2022-05-06 16:24:09', 0);
-INSERT INTO `sys_dept` VALUES (8, NULL, '财务1部', '06:00:00', '10:00:00', '14:00:00', '18:00:00', 8.0, NULL, 7, '2022-03-07 16:17:49', '2022-03-07 16:18:11', 0);
-INSERT INTO `sys_dept` VALUES (9, NULL, '财务2部', '06:00:00', '10:00:00', '13:00:00', '16:30:00', 7.5, NULL, 7, '2022-03-07 16:18:02', '2022-03-07 16:18:14', 0);
-INSERT INTO `sys_dept` VALUES (10, NULL, '财务3部', '06:00:00', '11:30:00', '13:00:00', '16:30:00', 9.0, NULL, 7, '2022-03-07 16:18:32', '2022-03-07 16:18:32', 0);
-INSERT INTO `sys_dept` VALUES (11, NULL, '开发部门', NULL, NULL, NULL, NULL, NULL, NULL, 0, '2022-03-07 16:18:41', '2022-03-07 16:18:41', 0);
-INSERT INTO `sys_dept` VALUES (12, NULL, '开发1部', '06:00:00', '12:00:00', '13:30:00', '17:30:00', 10.0, NULL, 11, '2022-03-07 16:19:00', '2022-03-07 16:19:10', 0);
-INSERT INTO `sys_dept` VALUES (13, NULL, '开发2部', '06:00:00', '11:00:00', '14:00:00', '17:30:00', 8.5, NULL, 11, '2022-03-07 22:21:39', '2022-03-07 22:21:39', 0);
-INSERT INTO `sys_dept` VALUES (14, NULL, '财务4部', '06:00:00', '10:30:00', '14:30:00', '18:00:00', 8.0, NULL, 7, '2022-03-20 12:08:16', '2022-03-20 12:08:16', 0);
-INSERT INTO `sys_dept` VALUES (15, NULL, '运维3部', '06:00:00', '12:00:00', '13:30:00', '18:00:00', 10.5, NULL, 1, '2022-03-26 17:09:55', '2022-03-26 17:09:55', 0);
-INSERT INTO `sys_dept` VALUES (16, NULL, '人事部门', NULL, NULL, NULL, NULL, NULL, '人力资源管理', 0, '2022-03-26 17:13:01', '2022-05-02 22:22:30', 0);
-INSERT INTO `sys_dept` VALUES (17, NULL, '人事1部', '07:00:00', '11:00:00', '13:30:00', '17:30:00', 8.0, NULL, 16, '2022-03-26 17:17:26', '2022-04-08 12:51:21', 0);
-INSERT INTO `sys_dept` VALUES (18, NULL, '人事2部', '06:10:00', '10:40:00', '13:40:00', '17:10:00', 8.0, NULL, 16, '2022-12-29 22:17:00', '2022-12-29 22:32:26', 0);
-INSERT INTO `sys_dept` VALUES (19, NULL, '人事3部', '06:10:00', '10:20:00', '13:30:00', '17:00:00', 7.7, NULL, 16, '2022-12-29 22:17:31', '2022-12-29 22:32:30', 0);
-INSERT INTO `sys_dept` VALUES (20, NULL, '运维4部', '06:00:00', '11:00:00', '13:00:00', '17:30:00', 9.5, NULL, 1, '2023-02-17 22:16:33', '2023-02-17 22:16:33', 0);
+INSERT INTO `sys_dept` VALUES (1, 'DEPT_000001', '运维部门', NULL, NULL, NULL, NULL, NULL, '很好', 0, '2022-03-07 16:15:57', '2022-04-08 12:09:04', 0);
+INSERT INTO `sys_dept` VALUES (2, 'DEPT_000002', '运维1部', '06:00:00', '11:30:00', '13:00:00', '17:00:00', 9.5, '维护服务器', 1, '2022-03-07 16:16:11', '2023-02-17 21:46:15', 0);
+INSERT INTO `sys_dept` VALUES (3, 'DEPT_000003', '运维2部', '06:00:00', '10:30:00', '13:30:00', '17:30:00', 8.5, NULL, 1, '2022-03-07 16:16:30', '2023-01-01 20:06:09', 0);
+INSERT INTO `sys_dept` VALUES (4, 'DEPT_000004', '销售部门', NULL, NULL, NULL, NULL, NULL, NULL, 0, '2022-03-07 16:16:46', '2022-05-06 16:23:09', 0);
+INSERT INTO `sys_dept` VALUES (5, 'DEPT_000005', '销售1部', '06:00:00', '10:00:00', '13:00:00', '16:30:00', 7.5, NULL, 4, '2022-03-07 16:16:57', '2022-05-06 16:23:26', 0);
+INSERT INTO `sys_dept` VALUES (6, 'DEPT_000006', '销售2部', '06:00:00', '10:30:00', '13:30:00', '17:00:00', 8.0, NULL, 4, '2022-03-07 16:17:10', '2022-05-06 16:23:37', 0);
+INSERT INTO `sys_dept` VALUES (7, 'DEPT_000007', '财务部门', NULL, NULL, NULL, NULL, NULL, '财务', 0, '2022-03-07 16:17:40', '2022-05-06 16:24:09', 0);
+INSERT INTO `sys_dept` VALUES (8, 'DEPT_000008', '财务1部', '06:00:00', '10:00:00', '14:00:00', '18:00:00', 8.0, NULL, 7, '2022-03-07 16:17:49', '2022-03-07 16:18:11', 0);
+INSERT INTO `sys_dept` VALUES (9, 'DEPT_000009', '财务2部', '06:00:00', '10:00:00', '13:00:00', '16:30:00', 7.5, NULL, 7, '2022-03-07 16:18:02', '2022-03-07 16:18:14', 0);
+INSERT INTO `sys_dept` VALUES (10, 'DEPT_000010', '财务3部', '06:00:00', '11:30:00', '13:00:00', '16:30:00', 9.0, NULL, 7, '2022-03-07 16:18:32', '2022-03-07 16:18:32', 0);
+INSERT INTO `sys_dept` VALUES (11, 'DEPT_000011', '开发部门', NULL, NULL, NULL, NULL, NULL, NULL, 0, '2022-03-07 16:18:41', '2022-03-07 16:18:41', 0);
+INSERT INTO `sys_dept` VALUES (12, 'DEPT_000012', '开发1部', '06:00:00', '12:00:00', '13:30:00', '17:30:00', 10.0, NULL, 11, '2022-03-07 16:19:00', '2022-03-07 16:19:10', 0);
+INSERT INTO `sys_dept` VALUES (13, 'DEPT_000013', '开发2部', '06:00:00', '11:00:00', '14:00:00', '17:30:00', 8.5, NULL, 11, '2022-03-07 22:21:39', '2022-03-07 22:21:39', 0);
+INSERT INTO `sys_dept` VALUES (14, 'DEPT_000014', '财务4部', '06:00:00', '10:30:00', '14:30:00', '18:00:00', 8.0, NULL, 7, '2022-03-20 12:08:16', '2022-03-20 12:08:16', 0);
+INSERT INTO `sys_dept` VALUES (15, 'DEPT_000015', '运维3部', '06:00:00', '12:00:00', '13:30:00', '18:00:00', 10.5, NULL, 1, '2022-03-26 17:09:55', '2022-03-26 17:09:55', 0);
+INSERT INTO `sys_dept` VALUES (16, 'DEPT_000016', '人事部门', NULL, NULL, NULL, NULL, NULL, '人力资源管理', 0, '2022-03-26 17:13:01', '2022-05-02 22:22:30', 0);
+INSERT INTO `sys_dept` VALUES (17, 'DEPT_000017', '人事1部', '07:00:00', '11:00:00', '13:30:00', '17:30:00', 8.0, NULL, 16, '2022-03-26 17:17:26', '2022-04-08 12:51:21', 0);
+INSERT INTO `sys_dept` VALUES (18, 'DEPT_000018', '人事2部', '06:10:00', '10:40:00', '13:40:00', '17:10:00', 8.0, NULL, 16, '2022-12-29 22:17:00', '2022-12-29 22:32:26', 0);
+INSERT INTO `sys_dept` VALUES (19, 'DEPT_000019', '人事3部', '06:10:00', '10:20:00', '13:30:00', '17:00:00', 7.7, NULL, 16, '2022-12-29 22:17:31', '2022-12-29 22:32:30', 0);
+INSERT INTO `sys_dept` VALUES (20, 'DEPT_000020', '运维4部', '06:00:00', '11:00:00', '13:00:00', '17:30:00', 9.5, NULL, 1, '2023-02-17 22:16:33', '2023-02-17 22:16:33', 0);
 
 -- ----------------------------
 -- Table structure for sys_docs

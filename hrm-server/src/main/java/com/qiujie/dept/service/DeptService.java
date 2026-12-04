@@ -9,24 +9,20 @@ import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
 import com.qiujie.dept.entity.Dept;
 import com.qiujie.dept.mapper.DeptMapper;
-import com.qiujie.util.EasyExcelUtil;
+import com.qiujie.dept.util.DeptCodeGenerator;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
-import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.io.InputStream;
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import java.math.BigDecimal;
 
 /**
  * <p>
@@ -50,10 +46,16 @@ public class DeptService extends ServiceImpl<DeptMapper, Dept> {
         if (dept.getParentId() != 0) {
             dept.setTotalWorkTime(calculateTotalWorkTime(dept));
         }
+        // 编码由系统生成，忽略调用方传入的值；落库前先探测，避免撞上唯一索引
+        dept.setCode(DeptCodeGenerator.nextAvailable(this::isCodeAvailable));
         if (save(dept)) {
             return Response.success();
         }
         return Response.error();
+    }
+
+    private boolean isCodeAvailable(String code) {
+        return this.deptMapper.selectCount(new QueryWrapper<Dept>().eq("code", code)) == 0;
     }
 
     public ResponseDTO delete(Integer id) {
@@ -92,6 +94,8 @@ public class DeptService extends ServiceImpl<DeptMapper, Dept> {
     }
 
     public ResponseDTO edit(Dept dept) {
+        // 编码由系统生成，编辑时一律忽略调用方传入值，避免被封送篡改
+        dept.setCode(null);
         // 未传 parentId 时取库中原值来判断是否为子部门（update 会忽略 null 字段，不会覆盖原值）
         Integer parentId = dept.getParentId();
         if (parentId == null) {
@@ -168,34 +172,6 @@ public class DeptService extends ServiceImpl<DeptMapper, Dept> {
         map.put("total", page.getTotal());
         map.put("list", parentList);
         return Response.success(map);
-    }
-
-    /**
-     * 数据导出
-     *
-     * @param response
-     * @return
-     */
-    public void export(HttpServletResponse response,String filename) throws Exception {
-        List<Dept> list = this.deptMapper.queryAllSub();
-        EasyExcelUtil.write(response, list, filename, Dept.class);
-    }
-
-    /**
-     * 数据导入
-     *
-     * @param file
-     * @return
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public ResponseDTO imp(MultipartFile file) throws IOException {
-        InputStream inputStream = file.getInputStream();
-        List<Dept> list = EasyExcelUtil.read(inputStream, 1, Dept.class);
-        // IService接口中的方法.批量插入数据
-        if (saveBatch(list)) {
-            return Response.success();
-        }
-        return Response.error();
     }
 
     /**

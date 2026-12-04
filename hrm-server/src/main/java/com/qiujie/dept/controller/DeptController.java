@@ -7,11 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.List;
 
 
@@ -74,20 +70,6 @@ public class DeptController {
     @PreAuthorize("hasAnyAuthority('system:dept:list','system:dept:search')")
     public ResponseDTO list(@RequestParam(defaultValue = "1") Integer current, @RequestParam(defaultValue = "10") Integer size, String name) {
         return this.deptService.list(current, size, name);
-    }
-
-    @Operation(summary = "数据导出接口")
-    @GetMapping("/export/{filename}")
-    @PreAuthorize("hasAnyAuthority('system:dept:export')")
-    public void export(HttpServletResponse response,@PathVariable String filename) throws Exception {
-         this.deptService.export(response,filename);
-    }
-
-    @Operation(summary = "数据导入接口")
-    @PostMapping("/import")
-    @PreAuthorize("hasAnyAuthority('system:dept:import')")
-    public ResponseDTO imp(MultipartFile file) throws IOException {
-        return this.deptService.imp(file);
     }
 
 }

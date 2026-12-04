@@ -1,4 +1,4 @@
-import request, { BASE_API } from '../utils/request'
+import request from '../utils/request'
 
 const url = '/dept'
 /**
@@ -60,17 +60,4 @@ export const query = (id) => {
   return request({
     url: url + '/' + id
   })
-}
-
-export const exp = (filename) => {
-  return request({
-    url: url + '/export/' + filename,
-    method: 'get',
-    responseType: 'blob'
-  })
-}
-
-// 数据导入
-export const getImportApi = () => {
-  return BASE_API + url + '/import'
 }
