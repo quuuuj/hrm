@@ -550,13 +550,20 @@ export default {
     handleSetting (row) {
       this.deptId = row.id
       this.settingDialog.isShow = true
-      if (this.settingDialog.activeTabName === 'leave') {
-        this.settingDialog.leaveForm.formData = {}
-      } else if (this.settingDialog.activeTabName === 'deduct') {
-        this.settingDialog.deductForm.formData = {}
-      } else {
-        this.settingDialog.overtimeForm.formData = {}
-      }
+      // 三个页签的表单必须全部重置，并回到第一个页签：
+      // 只清当前页签会让其余页签保留上一个部门的数据，切回去保存就会写进新部门
+      this.settingDialog.activeTabName = 'leave'
+      this.settingDialog.activeTabLabel = '请假设置'
+      this.settingDialog.leaveForm.formData = {}
+      this.settingDialog.deductForm.formData = {}
+      this.settingDialog.overtimeForm.formData = {}
+      // 加班类型对象参与了工资倍数的校验文案，必须一并清掉，否则会拿上一个部门的类型做比较
+      this.settingDialog.overtimeForm.overtimeType = {}
+      this.$nextTick(() => {
+        if (this.$refs.leaveForm) this.$refs.leaveForm.clearValidate()
+        if (this.$refs.deductForm) this.$refs.deductForm.clearValidate()
+        if (this.$refs.overtimeForm) this.$refs.overtimeForm.clearValidate()
+      })
     },
     // 点击新增按钮，弹出对话框
     handleAdd () {

@@ -74,9 +74,11 @@ public class SalaryDeductService extends ServiceImpl<SalaryDeductMapper, SalaryD
 
 
     public ResponseDTO setSalaryDeduct(SalaryDeduct salaryDeduct) {
-        QueryWrapper<SalaryDeduct> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("dept_id", salaryDeduct.getDeptId()).eq("type_num", salaryDeduct.getTypeNum());
-        if (update(salaryDeduct, queryWrapper) || save(salaryDeduct)) {
+        if (salaryDeduct.getDeptId() == null || salaryDeduct.getTypeNum() == null) {
+            return Response.error("部门和扣款类型不能为空");
+        }
+        // 单条 upsert 完成「有则覆盖、无则新增」，并发保存或重复点击都不会产生重复行
+        if (getBaseMapper().upsert(salaryDeduct) > 0) {
             return Response.success();
         }
         return Response.error();

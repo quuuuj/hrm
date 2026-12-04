@@ -78,9 +78,11 @@ public class LeaveService extends ServiceImpl<LeaveMapper, Leave> {
     }
 
     public ResponseDTO setLeave(Leave leave) {
-        QueryWrapper<Leave> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("dept_id", leave.getDeptId()).eq("type_num", leave.getTypeNum());
-        if (update(leave, queryWrapper) || save(leave)) {
+        if (leave.getDeptId() == null || leave.getTypeNum() == null) {
+            return Response.error("部门和假期类型不能为空");
+        }
+        // 单条 upsert 完成「有则覆盖、无则新增」，并发保存或重复点击都不会产生重复行
+        if (this.leaveMapper.upsert(leave) > 0) {
             return Response.success();
         }
         return Response.error();

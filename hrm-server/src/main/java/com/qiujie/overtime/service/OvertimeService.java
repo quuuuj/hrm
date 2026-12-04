@@ -78,9 +78,11 @@ public class OvertimeService extends ServiceImpl<OvertimeMapper, Overtime> {
 
 
     public ResponseDTO setOvertime(Overtime overtime) {
-        QueryWrapper<Overtime> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("dept_id", overtime.getDeptId()).eq("type_num", overtime.getTypeNum());
-        if (update(overtime, queryWrapper) || save(overtime)) {
+        if (overtime.getDeptId() == null || overtime.getTypeNum() == null) {
+            return Response.error("部门和加班类型不能为空");
+        }
+        // 单条 upsert 完成「有则覆盖、无则新增」，并发保存或重复点击都不会产生重复行
+        if (getBaseMapper().upsert(overtime) > 0) {
             return Response.success();
         }
         return Response.error();
