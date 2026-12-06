@@ -72,13 +72,33 @@ public class FileTaskService {
         return task;
     }
 
-    /** 创建导出任务并提交异步执行。 */
+    /**
+     * 创建导出任务并提交异步执行。
+     * <p>
+     * 文件名统一补齐扩展名：EasyExcel 依据临时文件后缀决定输出格式，下载时也以任务文件名为准。
+     * 调用方漏写扩展名会生成正确内容却无后缀的文件，用户侧表现为「文件格式错误」。
+     * </p>
+     */
     public <T> FileTask submitExport(TaskModuleEnum module, String fileName, String queryParams,
                                      Integer operatorId, ExportProcessor<T> processor) {
-        FileTask task = fileTaskEngine.create(TaskTypeEnum.EXPORT, module, fileName,
+        String exportName = normalizeExportName(fileName);
+        FileTask task = fileTaskEngine.create(TaskTypeEnum.EXPORT, module, exportName,
                 null, queryParams, operatorId);
-        fileTaskExecutor.execute(() -> fileTaskEngine.runExport(task.getId(), processor, queryParams, fileName));
+        fileTaskExecutor.execute(() -> fileTaskEngine.runExport(task.getId(), processor, queryParams, exportName));
         return task;
+    }
+
+    /** 导出文件名补默认扩展名 .xlsx，已有 .xlsx/.xls/.csv 后缀时原样返回 */
+    private String normalizeExportName(String fileName) {
+        String name = fileName == null ? "" : fileName.trim();
+        if (name.isEmpty()) {
+            return "export.xlsx";
+        }
+        String lower = name.toLowerCase();
+        if (lower.endsWith(".xlsx") || lower.endsWith(".xls") || lower.endsWith(".csv")) {
+            return name;
+        }
+        return name + ".xlsx";
     }
 
     // ==================== 查询与下载 ====================
