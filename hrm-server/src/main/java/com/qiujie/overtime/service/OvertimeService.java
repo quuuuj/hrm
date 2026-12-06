@@ -67,13 +67,19 @@ public class OvertimeService extends ServiceImpl<OvertimeMapper, Overtime> {
     }
 
     public ResponseDTO queryByDeptIdAndTypeNum(Integer deptId,String typeNum) {
+        OvertimeEnum type = EnumUtil.fromValue(OvertimeEnum.class, typeNum);
+        if (type == null) {
+            // 前端拿到的类型名不在枚举内时直接返回业务错误，避免 eq(null) 生成 `type_num IS NULL`
+            return Response.error("加班类型不正确");
+        }
         QueryWrapper<Overtime> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("dept_id", deptId).eq("type_num", EnumUtil.fromValue(OvertimeEnum.class,typeNum));
+        queryWrapper.eq("dept_id", deptId).eq("type_num", type);
         Overtime one = getOne(queryWrapper);
         if (one != null) {
             return Response.success(one);
         }
-        return Response.error();
+        // 明确告知「未配置」，由前端提示用户先到部门设置里配置，而不是笼统的「失败」
+        return Response.error("该部门未配置「" + type.getMessage() + "」的加班规则");
     }
 
 

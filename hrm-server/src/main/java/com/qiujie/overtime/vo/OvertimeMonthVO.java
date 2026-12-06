@@ -1,5 +1,6 @@
 package com.qiujie.overtime.vo;
 
+import com.alibaba.excel.annotation.ExcelIgnore;
 import com.alibaba.excel.annotation.ExcelProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -18,9 +19,12 @@ public class OvertimeMonthVO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** 仅用于前端定位员工，不参与导出（否则 EasyExcel 会把未标注字段名追加成两列 ID） */
+    @ExcelIgnore
     @Schema(description = "员工id")
     private Integer staffId;
 
+    @ExcelIgnore
     @Schema(description = "部门id")
     private Integer deptId;
 

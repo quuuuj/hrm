@@ -3,6 +3,7 @@ package com.qiujie.overtime.service;
 import cn.hutool.core.date.DateUtil;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -38,9 +39,13 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -52,6 +57,15 @@ import java.util.function.Consumer;
  */
 @Service
 public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, StaffOvertime> {
+
+    /** 一天最多 24 小时，手工填写的加班时长不能超过 */
+    private static final BigDecimal MAX_DAILY_OVERTIME = new BigDecimal("24");
+
+    /** 列表与导出共用的月份格式 yyyyMM，月份限定 01-12 */
+    private static final Pattern MONTH_PATTERN = Pattern.compile("^\\d{4}(0[1-9]|1[0-2])$");
+
+    /** 详情接口的日期格式，严格解析（禁止 2026-13-01 这类越界日期进位） */
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     @Autowired
     private StaffOvertimeMapper staffOvertimeMapper;
@@ -127,6 +141,13 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
 
 
     public ResponseDTO list(Integer current, Integer size, String name, Integer deptId, String month) {
+        // 如果没有指明月份，就默认显示当前月份的加班数据；月份非法时直接拒绝，不落到日期解析里抛原始异常
+        if (month == null) {
+            month = DateUtil.format(new java.util.Date(), "yyyyMM");
+        }
+        if (!MONTH_PATTERN.matcher(month).matches()) {
+            return Response.error("月份格式不正确，应为 yyyyMM");
+        }
         IPage<StaffOvertimeVO> config = new Page<>(current, size);
         // 解决当搜索条件为空时，默认查询所有数据
         if (name == null) {
@@ -140,17 +161,27 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
         }
         // 每页展示的数据
         List<StaffOvertimeVO> staffDeptVOList = page.getRecords();
-        // 如果没有指明月份，就默认显示当前月份的加班数据
-        if (month == null) {
-            month = DateUtil.format(new java.util.Date(), "yyyyMM");
-        }
         String[] monthDayList = this.datetimeUtil.getMonthDayList(month);
+        // 批量加载：一次 SQL 查出本页员工整月的加班记录，避免每人每天各查一次
+        List<Integer> staffIds = staffDeptVOList.stream()
+                .map(StaffOvertimeVO::getStaffId).collect(Collectors.toList());
+        Map<String, StaffOvertime> overtimeMap = new HashMap<>();
+        if (!staffIds.isEmpty()) {
+            LocalDate firstDay = LocalDate.parse(month + "01",
+                    DateTimeFormatter.ofPattern("yyyyMMdd"));
+            Date start = Date.valueOf(firstDay);
+            Date end = Date.valueOf(firstDay.plusMonths(1));
+            for (StaffOvertime overtime : this.staffOvertimeMapper.queryByStaffIdsAndRange(staffIds, start, end)) {
+                overtimeMap.put(overtime.getStaffId() + "_" + DateUtil.format(overtime.getOvertimeDate(), "yyyyMMdd"),
+                        overtime);
+            }
+        }
         for (StaffOvertimeVO staffDeptVO : staffDeptVOList) {
             // 获取当前月的日期，格式为yyyyMMdd
             List<HashMap<String, Object>> list = new ArrayList<>();
             for (String day : monthDayList) {
                 HashMap<String, Object> map = new HashMap<>();
-                StaffOvertime staffOvertime = this.staffOvertimeMapper.queryByStaffIdAndDate(staffDeptVO.getStaffId(), day);
+                StaffOvertime staffOvertime = overtimeMap.get(staffDeptVO.getStaffId() + "_" + day);
                 // 如果加班数据不存在，就重新设置数据
                 if (staffOvertime == null) {
                     Date date = DateUtil.parse(day, "yyyyMMdd").toSqlDate();
@@ -178,10 +209,18 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
 
 
     public ResponseDTO queryByStaffIdAndDate(Integer id, String date) {
-        StaffOvertime staffOvertime = this.staffOvertimeMapper.queryByStaffIdAndDate(id, date.replace("-", ""));
+        // 严格校验日期：Hutool 默认宽松解析，2026-13-01 会被进位成 2027-01-01
+        Date day;
+        try {
+            LocalDate parsed = LocalDate.parse(date, DATE_FORMATTER);
+            day = Date.valueOf(parsed);
+        } catch (Exception e) {
+            return Response.error("日期格式不正确，应为 yyyy-MM-dd");
+        }
+        StaffOvertime staffOvertime = this.staffOvertimeMapper.queryByStaffIdAndDate(id,
+                day.toString().replace("-", ""));
         if (staffOvertime == null) {
             staffOvertime = new StaffOvertime();
-            Date day = DateUtil.parseDate(date).toSqlDate();
             staffOvertime.setStaffId(id).setOvertimeDate(day);
             staffOvertime.setTypeNum(OvertimeUtil.classifyType(day, datetimeUtil::isHoliday));
         }
@@ -199,6 +238,14 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
         if (staffOvertime.getStaffId() == null || staffOvertime.getOvertimeDate() == null) {
             return Response.error("员工与加班日期不能为空");
         }
+        if (staffOvertime.getTotalOvertime() != null) {
+            // 页面弹窗只填时长、没有起止时间：先挡掉明显非法的值，避免把 0 小时或几十小时的记录写进库。
+            // 起止时间原样保留（导入写入的明细），时长以手工填写的为准，计算不会再回头用时间覆盖它。
+            String error = checkTotalOvertime(staffOvertime.getTotalOvertime());
+            if (error != null) {
+                return Response.error(error);
+            }
+        }
         Staff staff = staffMapper.selectById(staffOvertime.getStaffId());
         if (staff == null) {
             return Response.error("员工不存在");
@@ -212,9 +259,15 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
                 .stream().findFirst().orElse(null);
         Map<String, Object> result = OvertimeUtil.calculate(staffOvertime, staff, config,
                 latestSalary, datetimeUtil::isHoliday);
+        BigDecimal totalOvertime = (BigDecimal) result.get("totalOvertime");
+        // 按起止时间折算的时长同样要校验：起止时间倒填会算出负数
+        String totalError = checkTotalOvertime(totalOvertime);
+        if (totalError != null) {
+            return Response.error(totalError);
+        }
         staffOvertime.setTypeNum((OvertimeEnum) result.get("typeNum"))
                 .setStatus((OvertimeStatusEnum) result.get("status"))
-                .setTotalOvertime((BigDecimal) result.get("totalOvertime"))
+                .setTotalOvertime(totalOvertime)
                 .setOvertimeSalary((BigDecimal) result.get("overtimeSalary"));
         if (saveOrUpdateByStaffAndDate(staffOvertime)) {
             return Response.success();
@@ -222,23 +275,52 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
         return Response.error();
     }
 
+    /** 加班时长校验：必须大于 0 且不超过 24 小时；合法返回 null */
+    private String checkTotalOvertime(BigDecimal totalOvertime) {
+        if (totalOvertime == null) {
+            return "加班时长不能为空";
+        }
+        if (totalOvertime.compareTo(BigDecimal.ZERO) <= 0) {
+            return "加班时长必须大于 0，请检查起止时间";
+        }
+        if (totalOvertime.compareTo(MAX_DAILY_OVERTIME) > 0) {
+            return "加班时长不能超过 24 小时";
+        }
+        return null;
+    }
+
     /**
      * 按「员工 + 日期」更新，更新不到再插入。
      * 并发插入同一员工同一天时，唯一索引会拦下后到的 insert，此时改为更新。
+     * <p>
+     * 更新走 {@link UpdateWrapper} 逐列 set：MyBatis-Plus 的实体更新会跳过 null 字段，
+     * 而调休记录没有加班费（{@code overtimeSalary} 为 null），不清空就会残留旧金额，
+     * 被薪资汇总继续算进工资。起止时间同理，只填时长时要把上一版的时间一起清掉。
      */
     private boolean saveOrUpdateByStaffAndDate(StaffOvertime staffOvertime) {
         staffOvertime.setId(null);
         staffOvertime.setDeleteFlag(0);
-        QueryWrapper<StaffOvertime> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("staff_id", staffOvertime.getStaffId())
-                .eq("overtime_date", staffOvertime.getOvertimeDate());
-        if (update(staffOvertime, queryWrapper)) {
+        UpdateWrapper<StaffOvertime> updateWrapper = new UpdateWrapper<>();
+        updateWrapper.eq("staff_id", staffOvertime.getStaffId())
+                .eq("overtime_date", staffOvertime.getOvertimeDate())
+                // 逐列 set（含 null）：MyBatis-Plus 的实体更新会跳过 null 字段，旧值会残留
+                .set("mor_start_time", staffOvertime.getMorStartTime())
+                .set("mor_end_time", staffOvertime.getMorEndTime())
+                .set("aft_start_time", staffOvertime.getAftStartTime())
+                .set("aft_end_time", staffOvertime.getAftEndTime())
+                .set("total_overtime", staffOvertime.getTotalOvertime())
+                .set("overtime_salary", staffOvertime.getOvertimeSalary())
+                .set("type_num", staffOvertime.getTypeNum() == null ? null : staffOvertime.getTypeNum().getCode())
+                .set("status", staffOvertime.getStatus() == null ? null : staffOvertime.getStatus().getCode())
+                .set("remark", staffOvertime.getRemark())
+                .set("is_deleted", 0);
+        if (update(updateWrapper)) {
             return true;
         }
         try {
             return save(staffOvertime);
         } catch (DuplicateKeyException e) {
-            return update(staffOvertime, queryWrapper);
+            return update(updateWrapper);
         }
     }
 
@@ -274,6 +356,10 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
     }
 
     public ResponseDTO createExportTask(String month, String filename) {
+        // 列表已校验月份格式，导出走同一口径，避免生成全 0 的无效报表
+        if (month == null || !MONTH_PATTERN.matcher(month).matches()) {
+            return Response.error("月份格式不正确，应为 yyyyMM");
+        }
         Map<String, String> params = new HashMap<>();
         params.put("month", month);
         FileTask task = fileTaskService.submitExport(TaskModuleEnum.STAFF_OVERTIME, filename,
@@ -329,7 +415,7 @@ public class StaffOvertimeService extends ServiceImpl<StaffOvertimeMapper, Staff
                             .setAftStartTime(toSqlTimestamp(row.getAftStartTime()))
                             .setAftEndTime(toSqlTimestamp(row.getAftEndTime()))
                             .setOvertimeDate(toSqlDate(row.getOvertimeDate()));
-                    // 加班类型由日期分类得出（无人工指定）
+                    // 加班类型由日期分类得出（无人工指定）；时长仍按起止时间折算
                     OvertimeEnum type = OvertimeUtil.resolveType(entity, datetimeUtil::isHoliday);
                     String configKey = staff.getDeptId() + "_" + type.getCode();
                     Overtime config = overtimeConfigCache.computeIfAbsent(configKey,

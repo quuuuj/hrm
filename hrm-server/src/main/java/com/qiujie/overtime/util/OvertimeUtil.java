@@ -23,7 +23,7 @@ import java.util.function.Predicate;
  * <p>
  * 隐藏的复杂性：
  * <ul>
- *   <li><b>时长</b>：每天上午/下午四个时间点 → 小时数</li>
+ *   <li><b>时长</b>：手工填写的时长优先；缺省时由每天上午/下午四个时间点折算小时数</li>
  *   <li><b>日期分类</b>：节假日 / 周末 / 工作日 → {@link OvertimeEnum}</li>
  *   <li><b>调休判定</b>：休息日 + 配置允许调休 + 时长 ≥ 8h → {@link OvertimeStatusEnum#TIME_OFF}</li>
  *   <li><b>计薪规则</b>：按小时（≥2h）或按天（≥8h），时薪/日薪 × 倍数 + 奖金</li>
@@ -44,7 +44,8 @@ public final class OvertimeUtil {
      * <p>
      * 规则（与历史实现保持一致）：
      * <ol>
-     *   <li>时长 = (morEnd-morStart) + (aftEnd-aftStart)，按小时</li>
+     *   <li>时长：已填 {@code totalOvertime} 则以其为准（页面弹窗只填时长）；否则按
+     *       (morEnd-morStart) + (aftEnd-aftStart) 折算，按小时</li>
      *   <li>类型：src 已带类型则信任之；否则按日期分类（节假日→HOLIDAY；周末→DAY_OFF；否则→WORKDAY）</li>
      *   <li>调休：DAY_OFF 且配置 timeOffFlag==1 且时长≥8h → TIME_OFF（不计薪）</li>
      *   <li>计薪：countType==0 且时长≥2h → 时薪×倍数×时长+奖金；countType==1 且时长≥8h → 日薪×倍数+奖金；否则 0</li>
@@ -130,6 +131,10 @@ public final class OvertimeUtil {
     }
 
     private static BigDecimal totalOvertime(StaffOvertime src) {
+        // 页面弹窗只能填时长、没有起止时间：已填时长时直接采用，避免被四个空时间点重算成 0
+        if (src.getTotalOvertime() != null) {
+            return src.getTotalOvertime();
+        }
         if (src.getMorStartTime() == null || src.getMorEndTime() == null
                 || src.getAftStartTime() == null || src.getAftEndTime() == null) {
             return BigDecimal.ZERO;
