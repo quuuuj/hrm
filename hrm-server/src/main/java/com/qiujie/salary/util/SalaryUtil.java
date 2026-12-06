@@ -14,7 +14,7 @@ import java.util.Map;
  * 输入为解析好的引用数据，无任何 I/O，可直接零 mock 单测。隐藏的复杂性：
  * <ul>
  *   <li>迟到/早退/旷工/休假扣款金额 × 次数 → 扣款小计（按 {@link DeductEnum} 配置，缺失回退默认值）</li>
- *   <li>休假扣款计数已由调用方扣除周末（本模块只做乘法）</li>
+ *   <li>休假扣款计数已由调用方按工作日折算（本模块只做乘法）</li>
  *   <li>总工资 = 基础 + 奖金 + 补贴 + 加班费 − 各项扣款 − 社保 − 公积金</li>
  * </ul>
  * </p>
@@ -29,7 +29,7 @@ public final class SalaryUtil {
      *
      * @param vo               员工薪资视图（需已含 deptId/staffId、socialPay/housePay）
      * @param attendanceCounts 考勤次数：{@link AttendanceStatusEnum} code → 当月次数（可 null）
-     * @param leaveWorkdayCount 休假天数中扣除周末后的工作日数
+     * @param leaveWorkdayCount 休假天数中按工作日折算后的天数（节假日与周末不计，补班日计入）
      * @param monthOvertime    当月加班费汇总（可 null → 0，仅在有薪资记录时入账）
      * @param monthSalary      当月薪资记录（可 null → 只填扣款项，不填入账项）
      * @param deductRates      扣款配置：{@link DeductEnum} code → 金额（缺失回退 {@link DeductEnum#getDefaultValue()}）

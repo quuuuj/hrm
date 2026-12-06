@@ -107,7 +107,13 @@ export default {
   },
   data () {
     return {
-      collapsed: false
+      // 默认收起，避免任务表格挤占首屏；从通知跳转（带 taskId）时展开以便看到高亮行
+      collapsed: !this.highlightTaskId
+    }
+  },
+  watch: {
+    highlightTaskId (value) {
+      if (value !== '' && value != null) this.collapsed = false
     }
   },
   methods: {

@@ -1,9 +1,11 @@
 package com.qiujie.overtime.controller;
 
 
+import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
 import com.qiujie.overtime.entity.StaffOvertime;
 import com.qiujie.overtime.service.StaffOvertimeService;
+import com.qiujie.staff.service.SecurityUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,6 +24,9 @@ import java.util.List;
 public class StaffOvertimeController {
     @Autowired
     private StaffOvertimeService staffOvertimeService;
+
+    @Autowired
+    private SecurityUtil securityUtil;
 
     @Operation(summary = "新增")
     @PostMapping
@@ -94,9 +99,15 @@ public class StaffOvertimeController {
         return this.staffOvertimeService.setOvertime(staffOvertime);
     }
 
-    @Operation(summary = "查询调休天数（所有员工均可使用）")
+    @Operation(summary = "查询调休天数（本人可查，管理员可查他人）")
     @GetMapping("/time/off/{id}")
     public ResponseDTO queryTimeOffDaysByStaffId(@PathVariable Integer id) {
+        // 调休余额是员工个人数据：本人可直接查，查他人需加班模块的查看权限
+        Integer currentStaffId = securityUtil.getCurrentOperatorId();
+        boolean self = currentStaffId != null && currentStaffId.equals(id);
+        if (!self && !securityUtil.hasAuthority("performance:overtime:list")) {
+            return Response.error(1300, "无权限查看他人调休余额");
+        }
         return this.staffOvertimeService.queryTimeOffDaysByStaffId(id);
     }
 

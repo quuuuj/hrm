@@ -161,7 +161,11 @@ export default {
         // 效验规则
         rules: {
           code: [
-            { required: true, message: '请输入编号', trigger: 'blur' }
+            { required: true, message: '请输入编号', trigger: 'blur' },
+            { pattern: /^[A-Za-z0-9][A-Za-z0-9_-]{0,19}$/, message: '只能使用字母、数字、下划线和中划线，以字母或数字开头，最长 20 个字符', trigger: 'blur' }
+          ],
+          name: [
+            { required: true, message: '请输入名称', trigger: 'blur' }
           ]
         },
         iconList: ['user',
@@ -247,14 +251,15 @@ export default {
             this.$message.success('删除成功！')
             this.loading()
           } else {
-            this.$message.error('删除失败！')
+            this.$message.error(response.message || '删除失败！')
           }
         }
       )
     },
     handleEdit (row) {
       this.dialogForm.type = 'edit'
-      this.dialogForm.formData = row
+      // 深拷贝，避免表单输入直接改到表格行数据（取消后列表仍显示改动）
+      this.dialogForm.formData = JSON.parse(JSON.stringify(row))
       this.dialogForm.isShow = true
       this.$nextTick(() => {
         this.$refs.dialogForm.clearValidate()
@@ -271,7 +276,7 @@ export default {
                 this.dialogForm.isShow = false
                 this.loading()
               } else {
-                this.$message.error('添加失败！')
+                this.$message.error(response.message || '添加失败！')
               }
             })
           } else {
@@ -281,7 +286,7 @@ export default {
                 this.dialogForm.isShow = false
                 this.loading()
               } else {
-                this.$message.error('修改失败！')
+                this.$message.error(response.message || '修改失败！')
               }
             })
           }
@@ -307,7 +312,19 @@ export default {
       this.loading()
     },
     handleStatusChange (row) {
-      edit(row)
+      // 只提交 id 与状态，避免把整行（含 children）回传
+      const previous = row.status === 1 ? 0 : 1
+      edit({ id: row.id, status: row.status }).then(response => {
+        if (response.code === 200) {
+          this.$message.success('修改成功！')
+        } else {
+          // 失败回滚开关，保持界面与库里一致
+          row.status = previous
+          this.$message.error(response.message || '修改失败！')
+        }
+      }).catch(() => {
+        row.status = previous
+      })
     },
     // 将数据渲染到模板
     loading () {

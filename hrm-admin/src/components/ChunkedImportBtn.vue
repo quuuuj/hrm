@@ -15,7 +15,7 @@
       :disabled="uploading"
       @click="$refs.fileInput.click()"
     >
-      {{ uploading ? progressText : label }}
+      {{ uploading ? progressText : label }} <i :class="icon" />
     </el-button>
   </div>
 </template>
@@ -37,7 +37,9 @@ export default {
     /** 接受的文件类型，如 .xlsx,.pdf */
     accept: { type: String, default: '.xlsx' },
     /** 按钮文案 */
-    label: { type: String, default: '导入' }
+    label: { type: String, default: '导入' },
+    /** 按钮图标 */
+    icon: { type: String, default: 'el-icon-bottom' }
   },
   emits: ['success', 'error'],
   data () {

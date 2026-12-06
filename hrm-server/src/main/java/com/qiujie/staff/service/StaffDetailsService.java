@@ -48,6 +48,6 @@ public class StaffDetailsService implements UserDetailsService {
             list.add(new SimpleGrantedAuthority(menu.getPermission()));
         }
         return new StaffDetails(username, staff.getPassword(), list,
-                true, true, true, true);
+                true, true, true, true, staff.getId());
     }
 }

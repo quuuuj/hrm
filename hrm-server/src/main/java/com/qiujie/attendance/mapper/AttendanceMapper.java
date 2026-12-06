@@ -3,6 +3,7 @@ package com.qiujie.attendance.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.qiujie.attendance.entity.Attendance;
+import com.qiujie.attendance.vo.AttendanceLeaveDateVO;
 import com.qiujie.attendance.vo.AttendanceMonthSummaryVO;
 import com.qiujie.attendance.vo.AttendanceMonthVO;
 import com.qiujie.attendance.vo.StaffAttendanceVO;
@@ -56,7 +57,7 @@ public interface AttendanceMapper extends BaseMapper<Attendance> {
                                              @Param("dates") Collection<Date> dates);
 
     /**
-     * 按 (staff_id, attendance_date) 唯一键幂等批量写入。
+     * 按 (staff_id, attendance_date) 唯一键幂等写入。
      * 冲突时覆盖打卡时间与状态，并把逻辑删除的行恢复为未删除。
      */
     @Insert("<script>" +
@@ -76,16 +77,24 @@ public interface AttendanceMapper extends BaseMapper<Attendance> {
             "</script>")
     int upsertBatch(@Param("list") List<Attendance> list);
 
-    @Select("<script><![CDATA[select staff_id as staffId, " +
-            "sum(case when status = 1 then 1 else 0 end) as lateTimes, " +
-            "sum(case when status = 2 then 1 else 0 end) as leaveEarlyTimes, " +
-            "sum(case when status = 3 then 1 else 0 end) as absenteeismTimes, " +
-            "sum(case when status = 4 and dayofweek(attendance_date) not in (1,7) then 1 else 0 end) as leaveDays, " +
-            "sum(case when status = 5 then 1 else 0 end) as timeOffDays " +
-            "from att_attendance " +
-            "where is_deleted = 0 and attendance_date >= #{start} and attendance_date < #{end} " +
-            "group by staff_id]]></script>")
-    List<AttendanceMonthSummaryVO> queryMonthSummary(@Param("start") Date start, @Param("end") Date end);
+    /**
+     * 单行幂等写入，语义与 {@link #upsertBatch} 一致。
+     * 例外是未传的时间与备注用 COALESCE 保留原值——等价于原先「只更新非空字段」的行为，
+     * 避免修改状态时把已有打卡时间冲成 NULL。
+     */
+    @Insert("INSERT INTO att_attendance " +
+            "(staff_id, mor_start_time, mor_end_time, aft_start_time, aft_end_time, attendance_date, status, remark, is_deleted) " +
+            "VALUES (#{item.staffId}, #{item.morStartTime}, #{item.morEndTime}, #{item.aftStartTime}, " +
+            "#{item.aftEndTime}, #{item.attendanceDate}, #{item.status.code}, #{item.remark}, 0) " +
+            "ON DUPLICATE KEY UPDATE " +
+            "mor_start_time = COALESCE(VALUES(mor_start_time), mor_start_time), " +
+            "mor_end_time = COALESCE(VALUES(mor_end_time), mor_end_time), " +
+            "aft_start_time = COALESCE(VALUES(aft_start_time), aft_start_time), " +
+            "aft_end_time = COALESCE(VALUES(aft_end_time), aft_end_time), " +
+            "status = VALUES(status), " +
+            "remark = COALESCE(VALUES(remark), remark), " +
+            "is_deleted = 0")
+    int upsert(@Param("item") Attendance item);
 
     @Select({
             "<script>",
@@ -93,7 +102,6 @@ public interface AttendanceMapper extends BaseMapper<Attendance> {
             "sum(case when status = 1 then 1 else 0 end) as lateTimes, " +
             "sum(case when status = 2 then 1 else 0 end) as leaveEarlyTimes, " +
             "sum(case when status = 3 then 1 else 0 end) as absenteeismTimes, " +
-            "sum(case when status = 4 and dayofweek(attendance_date) not in (1,7) then 1 else 0 end) as leaveDays, " +
             "sum(case when status = 5 then 1 else 0 end) as timeOffDays " +
             "from att_attendance " +
             "where is_deleted = 0 and attendance_date >= #{start} and attendance_date < #{end} ]]>",
@@ -106,4 +114,23 @@ public interface AttendanceMapper extends BaseMapper<Attendance> {
     })
     List<AttendanceMonthSummaryVO> queryMonthSummaryByStaffIds(@Param("start") Date start, @Param("end") Date end,
                                                                 @Param("staffIds") Collection<Integer> staffIds);
+
+    /**
+     * 查询一批员工的休假日期。是否计入天数由调用方按工作日判定——
+     * 法定节假日与周末不扣、补班日要扣，SQL 里无法判断，只能取回日期在 Java 侧用统一口径过滤。
+     */
+    @Select({
+            "<script>",
+            "select staff_id as staffId, attendance_date as attendanceDate from att_attendance",
+            "where is_deleted = 0 and status = #{status}",
+            "and attendance_date &gt;= #{start} and attendance_date &lt; #{end}",
+            "and staff_id in",
+            "<foreach collection='staffIds' item='staffId' open='(' separator=',' close=')'>",
+            "#{staffId}",
+            "</foreach>",
+            "</script>"
+    })
+    List<AttendanceLeaveDateVO> queryLeaveDatesByStaffIds(@Param("start") Date start, @Param("end") Date end,
+                                                          @Param("status") Integer status,
+                                                          @Param("staffIds") Collection<Integer> staffIds);
 }

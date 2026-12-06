@@ -40,14 +40,14 @@ public class LeaveController {
 
     @Operation(summary = "逻辑删除")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('performance:leave:delete')")
+    @PreAuthorize("hasAnyAuthority('system:dept:setting')")
     public ResponseDTO delete(@PathVariable Integer id) {
         return this.leaveService.delete(id);
     }
 
     @Operation(summary = "批量逻辑删除")
     @DeleteMapping("/batch/{ids}")
-    @PreAuthorize("hasAnyAuthority('performance:leave:delete')")
+    @PreAuthorize("hasAnyAuthority('system:dept:setting')")
     public ResponseDTO deleteBatch(@PathVariable List<Integer> ids) {
         return this.leaveService.deleteBatch(ids);
     }

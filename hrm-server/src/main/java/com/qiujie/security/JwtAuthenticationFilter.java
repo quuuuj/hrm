@@ -90,6 +90,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             .collect(Collectors.toList());
                     StaffDetails staffDetails = new StaffDetails(
                             username, "", authorities, true, true, true, true);
+                    staffDetails.setStaffId(JwtUtil.extractStaffId(token));
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             staffDetails, null, authorities);
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

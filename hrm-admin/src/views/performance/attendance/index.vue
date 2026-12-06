@@ -24,7 +24,7 @@
         style="margin-left: 10px"
         @click="handleExportTask"
       >
-        导出
+        导出 <i class="el-icon-top" />
       </el-button>
     </div>
 
@@ -67,9 +67,9 @@
             size="mini"
             @click="search"
           >
-            搜索
+            搜索 <i class="el-icon-search" />
           </el-button>
-          <el-button type="danger" size="mini" @click="reset">重置</el-button>
+          <el-button type="danger" size="mini" @click="reset">重置 <i class="el-icon-refresh-left" /></el-button>
         </el-form-item>
       </el-form>
     </div>

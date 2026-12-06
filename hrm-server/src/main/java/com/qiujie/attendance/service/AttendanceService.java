@@ -23,6 +23,7 @@ import com.qiujie.attendance.mapper.AttendanceMapper;
 import com.qiujie.util.DatetimeUtil;
 import com.qiujie.util.EnumUtil;
 import com.qiujie.staff.service.SecurityUtil;
+import com.qiujie.attendance.vo.AttendanceLeaveDateVO;
 import com.qiujie.attendance.vo.AttendanceMonthSummaryVO;
 import com.qiujie.attendance.vo.AttendanceMonthVO;
 import com.qiujie.attendance.vo.StaffAttendanceVO;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import cn.hutool.core.date.DateTime;
@@ -45,6 +47,9 @@ import cn.hutool.core.date.DateUtil;
 
 @Service
 public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance> {
+
+    /** 查询与导出共用的月份格式 yyyyMM */
+    private static final Pattern MONTH_PATTERN = Pattern.compile("^\\d{6}$");
 
     @Autowired
     private AttendanceMapper attendanceMapper;
@@ -65,6 +70,10 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
     private AttendanceImportProcessor importProcessor;
 
     public ResponseDTO add(Attendance attendance) {
+        String invalid = validateAttendance(attendance);
+        if (invalid != null) {
+            return Response.error(invalid);
+        }
         if (save(attendance)) {
             return Response.success();
         }
@@ -87,6 +96,7 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
     }
 
     public ResponseDTO edit(Attendance attendance) {
+        // updateById 默认忽略 null 字段，不会把状态改空，这里不做必填校验，避免影响局部更新
         if (updateById(attendance)) {
             return Response.success();
         }
@@ -102,6 +112,12 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
     }
 
     public ResponseDTO list(Integer current, Integer size, String name, Integer deptId, String month) {
+        if (month == null) {
+            month = DateUtil.format(new java.util.Date(), "yyyyMM");
+        }
+        if (!MONTH_PATTERN.matcher(month).matches()) {
+            return Response.error("月份格式不正确，应为 yyyyMM");
+        }
         IPage<StaffAttendanceVO> config = new Page<>(current, size);
         if (name == null) {
             name = "";
@@ -113,9 +129,6 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
             page = this.attendanceMapper.listStaffDeptAttendanceVO(config, name, deptId);
         }
         List<StaffAttendanceVO> staffDeptVOList = page.getRecords();
-        if (month == null) {
-            month = DateUtil.format(new java.util.Date(), "yyyyMM");
-        }
         String[] monthDayList = this.datetimeUtil.getMonthDayList(month);
 
         // 批量加载：一次 SQL 查所有员工 x 所有日期
@@ -139,17 +152,17 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
                 Attendance attendance = attendanceMap.get(staffDeptVO.getStaffId() + "_" + day);
                 if (attendance == null) {
                     Date date = DateUtil.parse(day, "yyyyMMdd").toSqlDate();
-                    if (DateUtil.isWeekend(date) || this.datetimeUtil.isHoliday(date)) {
-                        map.put("message", AttendanceStatusEnum.LEAVE.getMessage());
-                        map.put("tagType", AttendanceStatusEnum.LEAVE.getTagType());
-                    } else {
-                        map.put("message", AttendanceStatusEnum.NORMAL.getMessage());
-                        map.put("tagType", AttendanceStatusEnum.NORMAL.getTagType());
-                    }
+                    AttendanceStatusEnum status = defaultStatus(date);
+                    map.put("message", status.getMessage());
+                    map.put("tagType", status.getTagType());
                     map.put("attendanceDate", date);
                 } else {
-                    map.put("message", attendance.getStatus().getMessage());
-                    map.put("tagType", attendance.getStatus().getTagType());
+                    // 状态为空的历史脏数据不能拖垮整页：退化为「无记录」的兜底显示
+                    AttendanceStatusEnum status = attendance.getStatus() == null
+                            ? defaultStatus(attendance.getAttendanceDate())
+                            : attendance.getStatus();
+                    map.put("message", status.getMessage());
+                    map.put("tagType", status.getTagType());
                     map.put("attendanceDate", attendance.getAttendanceDate());
                 }
                 list.add(map);
@@ -166,6 +179,15 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
     }
 
     public void export(HttpServletResponse response, String month, String filename) throws IOException {
+        // 文件接口不能抛异常让错误分发接管（会被改写成 200+1200），失败分支直接写状态码与 JSON 体
+        if (month == null || !MONTH_PATTERN.matcher(month).matches()) {
+            writeErrorResponse(response, HttpServletResponse.SC_BAD_REQUEST, "月份格式不正确，应为 yyyyMM");
+            return;
+        }
+        if (StrUtil.isBlank(filename)) {
+            writeErrorResponse(response, HttpServletResponse.SC_BAD_REQUEST, "文件名不能为空");
+            return;
+        }
         response.setContentType("application/vnd.ms-excel;charset=utf-8");
         response.setHeader("Content-Disposition",
                 "attachment;filename=" + java.net.URLEncoder.encode(filename, java.nio.charset.StandardCharsets.UTF_8) + ".xlsx");
@@ -192,6 +214,7 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
                 if (!staffIds.isEmpty()) {
                     summaryMap = this.attendanceMapper.queryMonthSummaryByStaffIds(exportStart, exportEnd, staffIds).stream()
                             .collect(Collectors.toMap(AttendanceMonthSummaryVO::getStaffId, item -> item));
+                    fillLeaveDays(exportStart, exportEnd, staffIds, summaryMap);
                 }
                 for (AttendanceMonthVO vo : list) {
                     AttendanceMonthSummaryVO summary = summaryMap.get(vo.getStaffId());
@@ -223,6 +246,9 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
         if (!StrUtil.isNotBlank(month)) {
             month = DateUtil.format(new java.util.Date(), "yyyyMM");
         }
+        if (!MONTH_PATTERN.matcher(month).matches()) {
+            return Response.error("月份格式不正确，应为 yyyyMM");
+        }
         String exportName = StrUtil.isNotBlank(filename) ? filename : month + "_attendance_report.xlsx";
         if (!exportName.toLowerCase().endsWith(".xlsx")) {
             exportName = exportName + ".xlsx";
@@ -235,12 +261,13 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
     }
 
     public ResponseDTO setAttendance(Attendance attendance) {
-        QueryWrapper<Attendance> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("staff_id", attendance.getStaffId()).eq("attendance_date", attendance.getAttendanceDate());
-        if (update(attendance, queryWrapper) || save(attendance)) {
-            return Response.success();
+        String invalid = validateAttendance(attendance);
+        if (invalid != null) {
+            return Response.error(invalid);
         }
-        return Response.error();
+        // 幂等 upsert：逻辑删除过的同键行由 SQL 恢复，不会因唯一键冲突失败
+        this.attendanceMapper.upsert(attendance);
+        return Response.success();
     }
 
     public ResponseDTO queryAll() {
@@ -256,7 +283,15 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
     }
 
     public ResponseDTO queryByStaffIdAndDate(Integer id, String date) {
-        Date sqlDate = DateUtil.parse(date.replace("-", ""), "yyyyMMdd").toSqlDate();
+        if (id == null || StrUtil.isBlank(date)) {
+            return Response.error("员工与日期不能为空");
+        }
+        Date sqlDate;
+        try {
+            sqlDate = DateUtil.parse(date.replace("-", ""), "yyyyMMdd").toSqlDate();
+        } catch (Exception e) {
+            return Response.error("日期格式不正确，应为 yyyy-MM-dd");
+        }
         Attendance attendance = this.attendanceMapper.queryByStaffIdAndDate(id, sqlDate);
         if (attendance != null) {
             return Response.success(attendance);
@@ -266,6 +301,54 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
 
     private int valueOrZero(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    /**
+     * 休假天数按工作日折算：法定节假日与周末不计，补班日（周末上班）计入。
+     * 判定口径与请假额度折算、审批写入考勤保持同一套（DatetimeUtil.isWorkday）。
+     */
+    private void fillLeaveDays(Date start, Date end, List<Integer> staffIds,
+                               Map<Integer, AttendanceMonthSummaryVO> summaryMap) {
+        Map<Integer, Integer> leaveDays = new HashMap<>();
+        for (AttendanceLeaveDateVO row : this.attendanceMapper.queryLeaveDatesByStaffIds(
+                start, end, AttendanceStatusEnum.LEAVE.getCode(), staffIds)) {
+            if (this.datetimeUtil.isWorkday(row.getAttendanceDate())) {
+                leaveDays.merge(row.getStaffId(), 1, Integer::sum);
+            }
+        }
+        leaveDays.forEach((staffId, days) -> {
+            AttendanceMonthSummaryVO summary = summaryMap.get(staffId);
+            if (summary != null) {
+                summary.setLeaveDays(days);
+            }
+        });
+    }
+
+    /** 没有考勤记录时的兜底状态：周末与节假日显示休假，其余显示正常 */
+    private AttendanceStatusEnum defaultStatus(Date date) {
+        return DateUtil.isWeekend(date) || this.datetimeUtil.isHoliday(date)
+                ? AttendanceStatusEnum.LEAVE
+                : AttendanceStatusEnum.NORMAL;
+    }
+
+    /** 写入、更新考勤时状态不能为空：空状态会让列表矩阵取不到 message 而整体报错 */
+    private String validateAttendance(Attendance attendance) {
+        if (attendance == null || attendance.getStaffId() == null) {
+            return "员工不能为空";
+        }
+        if (attendance.getAttendanceDate() == null) {
+            return "考勤日期不能为空";
+        }
+        if (attendance.getStatus() == null) {
+            return "考勤状态不能为空";
+        }
+        return null;
+    }
+
+    private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=utf-8");
+        response.getWriter().write(JSON.toJSONString(Response.error(message)));
     }
 
     private Integer getCurrentOperatorId() {
@@ -296,6 +379,7 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
                 Map<Integer, AttendanceMonthSummaryVO> summaryMap = AttendanceService.this.attendanceMapper
                         .queryMonthSummaryByStaffIds(rangeStart, rangeEnd, staffIds).stream()
                         .collect(Collectors.toMap(AttendanceMonthSummaryVO::getStaffId, item -> item));
+                fillLeaveDays(rangeStart, rangeEnd, staffIds, summaryMap);
                 for (AttendanceMonthVO vo : list) {
                     AttendanceMonthSummaryVO summary = summaryMap.get(vo.getStaffId());
                     vo.setLateTimes(summary == null ? 0 : valueOrZero(summary.getLateTimes()));
@@ -309,15 +393,20 @@ public class AttendanceService extends ServiceImpl<AttendanceMapper, Attendance>
         }
 
         private String parseMonth(String queryParamsJson) {
-            if (queryParamsJson == null || queryParamsJson.isEmpty()) {
+            String month = null;
+            if (queryParamsJson != null && !queryParamsJson.isEmpty()) {
+                try {
+                    Map<String, Object> params = JSON.parseObject(queryParamsJson, Map.class);
+                    Object value = params.get("month");
+                    month = value == null ? null : value.toString();
+                } catch (Exception e) {
+                    // 参数 JSON 坏掉时退回当月，不让整个导出任务失败
+                }
+            }
+            if (month == null || !MONTH_PATTERN.matcher(month).matches()) {
                 return DateUtil.format(new java.util.Date(), "yyyyMM");
             }
-            try {
-                Map<String, Object> params = JSON.parseObject(queryParamsJson, Map.class);
-                return params.getOrDefault("month", DateUtil.format(new java.util.Date(), "yyyyMM")).toString();
-            } catch (Exception e) {
-                return DateUtil.format(new java.util.Date(), "yyyyMM");
-            }
+            return month;
         }
     }
 }

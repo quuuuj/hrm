@@ -22,14 +22,7 @@
     </el-dialog>
     <!--操作-->
     <div style="margin-bottom: 10px">
-      <el-upload v-permission="['performance:leave:import']" :action="importApi" :headers="headers" :with-credentials="true" accept="xlsx" :show-file-list="false"
-                 :on-success="handleImportSuccess" :multiple="false"
-                 style="display:inline-block">
-        <el-button type="success" size="mini"
-        >导入 <i class="el-icon-bottom"></i>
-        </el-button>
-      </el-upload>
-      <el-button v-permission="['performance:leave:export']" type="warning" size="mini" @click="handleExport" style="margin-left: 10px"
+      <el-button v-permission="['performance:leave:export']" type="warning" size="mini" @click="handleExport"
       >导出 <i class="el-icon-top"></i>
       </el-button>
     </div>
@@ -92,21 +85,21 @@
         <el-table-column label="备注" width="200" prop="staffLeave.remark" align="center"/>
         <el-table-column label="操作" width="280" fixed="right" align="center">
           <template slot-scope="scope">
-            <el-button v-permission="['performance:leave:approve']" size="mini" type="primary" @click="approve(scope.row)"
+            <el-button v-permission="['performance:leave:audit']" size="mini" type="primary" @click="approve(scope.row)"
                        v-if="scope.row.staffLeave.status===scope.row.auditing"
             >批准 <i class="el-icon-check"></i
             ></el-button>
-            <el-button v-permission="['performance:leave:reject']" size="mini" type="danger" @click="handleReject(scope.row)"
+            <el-button v-permission="['performance:leave:audit']" size="mini" type="danger" @click="handleReject(scope.row)"
                        v-if="scope.row.staffLeave.status===scope.row.auditing"
             >驳回 <i class="el-icon-close"></i
             ></el-button>
 
-            <el-button v-permission="['performance:leave:claim']"  size="mini" type="warning" @click="handleClaim(scope.row)"
+            <el-button v-permission="['performance:leave:audit']"  size="mini" type="warning" @click="handleClaim(scope.row)"
                        v-if="scope.row.staffLeave.status===scope.row.unaudited"
             >拾取 <i class="el-icon-s-claim"></i
             ></el-button>
 
-            <el-button v-permission="['performance:leave:revert']" size="mini" type="warning" @click="handleRevert(scope.row)"
+            <el-button v-permission="['performance:leave:audit']" size="mini" type="warning" @click="handleRevert(scope.row)"
                         v-if="scope.row.staffLeave.status===scope.row.auditing"
             >归还 <i class="el-icon-s-release"></i
             ></el-button>
@@ -128,7 +121,7 @@
 </template>
 <script>
 // eslint-disable-next-line no-unused-vars
-import { getImportApi, list, exp, claim, revert, complete } from '@/api/staffLeave'
+import { list, exp, claim, revert, complete } from '@/api/staffLeave'
 import { mapGetters } from 'vuex'
 import { queryAll } from '@/api/dept'
 import { write } from '@/utils/docs'
@@ -157,14 +150,7 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['token', 'staff']),
-    headers () {
-      return this.token ? { Authorization: 'Bearer ' + this.token } : {}
-    },
-    // 获取导入数据的接口
-    importApi () {
-      return getImportApi()
-    }
+    ...mapGetters(['staff'])
   },
   watch: {
     // 监听table数据对象，解决table列fixed对齐错误的问题
@@ -295,14 +281,6 @@ export default {
       exp(filename).then(response => {
         write(response, filename + '.xlsx')
       })
-    },
-    handleImportSuccess (response) {
-      if (response.code === 200) {
-        this.$message.success('数据导入成功！')
-        this.search()
-      } else {
-        this.$message.error('数据导入失败！')
-      }
     }
   },
   created () {

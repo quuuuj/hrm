@@ -16,6 +16,7 @@ import com.qiujie.leave.enums.AuditStatusEnum;
 import com.qiujie.leave.enums.LeaveEnum;
 import com.qiujie.common.enums.BusinessStatusEnum;
 import com.qiujie.leave.approval.LeaveNotifier;
+import com.qiujie.leave.dto.StaffLeaveExportRow;
 import com.qiujie.leave.mapper.LeaveMapper;
 import com.qiujie.leave.mapper.StaffLeaveMapper;
 import com.qiujie.overtime.service.StaffOvertimeService;
@@ -38,11 +39,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -58,6 +57,22 @@ import java.util.stream.Collectors;
 public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave> {
 
     private static final Logger log = LoggerFactory.getLogger(StaffLeaveService.class);
+
+    /**
+     * 请假审批台管理权限：查看他人记录、代他人撤销/删除时使用。
+     * 本人操作自己的记录不走权限校验。
+     */
+    private static final String MANAGE_AUTHORITY = "performance:leave:list";
+
+    /**
+     * 请假审批操作权限：拾取、归还、批准、驳回共用。
+     * <p>
+     * 拾取会把任务认领到本人名下，若拾取与审批分属不同权限码，
+     * 只开通拾取的账号会长期占住任务却无法处理，单据就此卡住。
+     * 因此四个动作合并为一个权限码，保证能拾取的人一定能审批。
+     * </p>
+     */
+    private static final String AUDIT_AUTHORITY = "performance:leave:audit";
 
     @Autowired
     private StaffLeaveMapper staffLeaveMapper;
@@ -152,7 +167,35 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
         return Response.error();
     }
 
+    /**
+     * 判断当前登录人能否操作指定员工的请假记录。
+     * <p>
+     * 请假记录属于个人信息，撤销、删除、查看详情等操作不单独设权限码：
+     * 本人可直接操作；操作他人记录才要求持有请假模块的管理权限。
+     * </p>
+     *
+     * @param ownerStaffId 记录所属员工 id
+     * @return 本人或具备管理权限时返回 true
+     */
+    private boolean canOperate(Integer ownerStaffId) {
+        Integer currentStaffId = this.securityUtil.getCurrentOperatorId();
+        if (currentStaffId == null) {
+            return false;
+        }
+        if (currentStaffId.equals(ownerStaffId)) {
+            return true;
+        }
+        return this.securityUtil.hasAuthority(MANAGE_AUTHORITY);
+    }
+
     public ResponseDTO delete(Integer id) {
+        StaffLeave persisted = getById(id);
+        if (persisted == null) {
+            return Response.error("请假记录不存在");
+        }
+        if (!canOperate(persisted.getStaffId())) {
+            return Response.error(BusinessStatusEnum.FORBIDDEN);
+        }
         if (removeById(id)) {
             return Response.success();
         }
@@ -160,8 +203,27 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
     }
 
 
+    /**
+     * 批量删除请假记录。
+     * 逐条校验归属：本人记录可直接删，他人记录需具备管理权限。
+     *
+     * @param ids 请假记录 id 列表
+     * @return 操作结果
+     */
     @Transactional
     public ResponseDTO deleteBatch(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Response.error("请选择要删除的记录");
+        }
+        List<StaffLeave> records = listByIds(ids);
+        if (records.size() != ids.size()) {
+            return Response.error("请假记录不存在");
+        }
+        for (StaffLeave record : records) {
+            if (!canOperate(record.getStaffId())) {
+                return Response.error(BusinessStatusEnum.FORBIDDEN);
+            }
+        }
         if (removeBatchByIds(ids)) {
             return Response.success();
         }
@@ -182,10 +244,13 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
 
     public ResponseDTO query(Integer id) {
         StaffLeave staffLeave = getById(id);
-        if (staffLeave != null) {
-            return Response.success(staffLeave);
+        if (staffLeave == null) {
+            return Response.error();
         }
-        return Response.error();
+        if (!canOperate(staffLeave.getStaffId())) {
+            return Response.error(BusinessStatusEnum.FORBIDDEN);
+        }
+        return Response.success(staffLeave);
     }
 
 
@@ -222,33 +287,36 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
     }
 
     /**
-     * 数据导出
+     * 数据导出。
      *
-     * @param response
-     * @return
+     * <p>导出全部请假记录，不按审批台的流程任务过滤——审批台只展示待处理与审核中的单据，
+     * 归档则需要包含已通过、已驳回、已撤销的记录。列定义为
+     * {@link StaffLeaveExportRow}，不含内部 id 与工号。</p>
+     *
+     * @param response HTTP 响应
+     * @param filename 文件名（不含扩展名）
      */
     public void export(HttpServletResponse response, String filename) throws IOException {
-        List<StaffLeave> list = list();
-        EasyExcelUtil.write(response, list, filename, StaffLeave.class);
-    }
-
-    /**
-     * 数据导入
-     *
-     * @param file
-     * @return
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public ResponseDTO imp(MultipartFile file) throws IOException {
-        InputStream inputStream = file.getInputStream();
-        List<StaffLeave> list = EasyExcelUtil.read(inputStream, 1, StaffLeave.class);
-        // IService接口中的方法.批量插入数据
-        if (saveBatch(list)) {
-            return Response.success();
+        List<StaffLeaveVO> records = this.staffLeaveMapper.listAllStaffLeaveVO();
+        List<StaffLeaveExportRow> rows = new ArrayList<>();
+        for (StaffLeaveVO record : records) {
+            StaffLeaveExportRow row = new StaffLeaveExportRow();
+            row.setName(record.getName());
+            row.setDeptName(record.getDeptName());
+            row.setPhone(record.getPhone());
+            row.setCreateTime(record.getCreateTime() == null
+                    ? null
+                    : DateUtil.format(record.getCreateTime(), "yyyy-MM-dd HH:mm:ss"));
+            row.setTypeNum(record.getTypeNum());
+            row.setStartDate(record.getStartDate());
+            row.setDays(record.getDays());
+            row.setStatus(record.getStatus());
+            row.setAuditRemark(record.getAuditRemark());
+            row.setRemark(record.getRemark());
+            rows.add(row);
         }
-        return Response.error();
+        EasyExcelUtil.write(response, rows, filename, StaffLeaveExportRow.class);
     }
-
 
     public ResponseDTO queryByStaffId(Integer current, Integer size, Integer id) {
         IPage<StaffLeave> config = new Page<>(current, size);
@@ -312,6 +380,11 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
         }
 
         // 复核部门额度与调休余额（与前端 checkDays 同口径，防止绕过前端直接调接口）
+        // 起始日期由前端日期控件限制为今天及以后，后端同步校验，避免直接调接口补录历史请假
+        if (staffLeave.getStartDate() != null
+                && staffLeave.getStartDate().before(DateUtil.beginOfDay(new Date()).toSqlDate())) {
+            return Response.error("起始日期不能早于今天！");
+        }
         String quotaError = checkQuota(currentStaff, staffLeave);
         if (quotaError != null) {
             return Response.error(quotaError);
@@ -489,6 +562,23 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
             return Response.error("任务不存在或未分配给你（可能已被归还或他人已处理）");
         }
 
+        // 申请人节点（驳回后重新提交）属于个人操作：任务的受理人即申请人本人，
+        // 只需把状态改回「待审核」，不需要审批权限；人事/经理节点才校验审批权限与结果值。
+        boolean applicantStage = Objects.equals(task.getTaskDefinitionKey(), "leave_apply");
+        if (applicantStage) {
+            if (!AuditStatusEnum.UNAUDITED.equals(staffLeave.getStatus())) {
+                return Response.error("申请人重新提交只能回到待审核状态");
+            }
+        } else {
+            if (!this.securityUtil.hasAuthority(AUDIT_AUTHORITY)) {
+                return Response.error(BusinessStatusEnum.FORBIDDEN);
+            }
+            if (!AuditStatusEnum.APPROVE.equals(staffLeave.getStatus())
+                    && !AuditStatusEnum.REJECT.equals(staffLeave.getStatus())) {
+                return Response.error("审批结果只能是审核通过或驳回");
+            }
+        }
+
         if (!updateById(staffLeave)) {
             return Response.error();
         }
@@ -503,7 +593,7 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
         Map<String, Object> map = new HashMap<>();
         if (Objects.equals(task.getTaskDefinitionKey(), "hr_audit")) {
             map.put("hrAuditStatus", persisted.getStatus().getCode());
-        } else if(Objects.equals(task.getTaskDefinitionKey(), "manager_audit")) {
+        } else if (Objects.equals(task.getTaskDefinitionKey(), "manager_audit")) {
             map.put("managerAuditStatus", persisted.getStatus().getCode());
         }
 
@@ -513,8 +603,14 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
         // 经理候选人需在流程推进前查询：查询失败时流程尚未流转，
         // 不会出现流程已进入经理审批、通知所需数据却未取到的状态
         List<Integer> managerIds = null;
-        if (hrStage && approved) {
+        List<Integer> hrIds = null;
+        if (!applicantStage && hrStage && approved) {
             managerIds = staffMapper.queryByRole("manager").stream()
+                    .map(Staff::getId).collect(Collectors.toList());
+        }
+        // 申请人重新提交后会重新进入人事审批，需要再次通知 HR 有待办
+        if (applicantStage) {
+            hrIds = staffMapper.queryByRole("hr").stream()
                     .map(Staff::getId).collect(Collectors.toList());
         }
 
@@ -522,7 +618,10 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
         log.info("Completed leave audit task: taskId={}, staff={}, status={}",
                  task.getId(), code, persisted.getStatus());
 
-        if (hrStage && approved) {
+        if (applicantStage) {
+            // 申请人驳回后重新提交：通知申请人已提交，并再次通知 HR 有新的待审申请
+            leaveNotifier.onLeaveSubmitted(persisted, hrIds);
+        } else if (hrStage && approved) {
             // HR 通过后流程进入经理审批：通知经理待办，申请人结果等经理审批结束再发
             leaveNotifier.onManagerPending(persisted, managerIds);
         } else {
@@ -534,10 +633,15 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
     }
 
     /**
-     * 撤销请假申请
+     * 撤销请假申请。
+     * <p>
+     * 撤销属于个人操作，不设权限码：申请人本人可随时撤销自己的在途申请；
+     * 审批台管理员代他人撤销时要求持有请假模块管理权限。
+     * 只有处于「待审核」「审核中」「被驳回」的记录可撤销，其余状态流程已结束或已通过。
+     * </p>
      *
-     * @param staffLeave
-     * @return
+     * @param staffLeave 请假信息（仅需 id）
+     * @return 操作结果
      */
     @Transactional
     public ResponseDTO cancel(StaffLeave staffLeave) {
@@ -545,19 +649,40 @@ public class StaffLeaveService extends ServiceImpl<StaffLeaveMapper, StaffLeave>
             return Response.error("请假记录不存在");
         }
 
+        // 以库中记录为准校验归属与状态，不信任请求体传入的 staffId/status
+        StaffLeave persisted = getById(staffLeave.getId());
+        if (persisted == null) {
+            return Response.error("请假记录不存在");
+        }
+        if (!canOperate(persisted.getStaffId())) {
+            return Response.error(BusinessStatusEnum.FORBIDDEN);
+        }
+        // 待审核、审核中、被驳回（流程仍停在申请人节点）三种状态才有在途实例可撤销
+        boolean cancellable = AuditStatusEnum.UNAUDITED.equals(persisted.getStatus())
+                || AuditStatusEnum.AUDITING.equals(persisted.getStatus())
+                || AuditStatusEnum.REJECT.equals(persisted.getStatus());
+        if (!cancellable) {
+            return Response.error("当前状态不可撤销");
+        }
+
         // 先确认流程实例存在：流程已结束时不能把业务状态改成撤销
         ProcessInstance instance = this.runtimeService.createProcessInstanceQuery()
                 .processDefinitionKey("leave")
-                .processInstanceBusinessKey(staffLeave.getId().toString()).singleResult();
+                .processInstanceBusinessKey(persisted.getId().toString()).singleResult();
         if (instance == null) {
             return Response.error();
         }
 
-        staffLeave.setStatus(AuditStatusEnum.CANCEL);
-        if (!updateById(staffLeave)) {
-            return Response.error();
+        boolean updated = this.update(new LambdaUpdateWrapper<StaffLeave>()
+                .eq(StaffLeave::getId, persisted.getId())
+                .in(StaffLeave::getStatus, AuditStatusEnum.UNAUDITED,
+                        AuditStatusEnum.AUDITING, AuditStatusEnum.REJECT)
+                .set(StaffLeave::getStatus, AuditStatusEnum.CANCEL));
+        if (!updated) {
+            return Response.error("任务状态已变更，请刷新后重试");
         }
-        runtimeService.deleteProcessInstance(instance.getProcessInstanceId(), staffLeave.getStatus().getMessage());
+        runtimeService.deleteProcessInstance(instance.getProcessInstanceId(),
+                AuditStatusEnum.CANCEL.getMessage());
         return Response.success();
     }
 

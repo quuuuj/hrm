@@ -299,7 +299,6 @@ INSERT INTO `att_staff_leave` VALUES (71, 1, 5, 0, '2024-04-30', 1, NULL, NULL, 
 INSERT INTO `att_staff_leave` VALUES (72, 2, 4, 0, '2024-04-30', 1, NULL, NULL, '2024-04-28 22:07:34', '2026-04-24 08:26:19', 0);
 INSERT INTO `att_staff_leave` VALUES (73, 3, 6, 3, '2025-04-02', 1, NULL, NULL, '2024-04-28 22:08:03', '2024-04-28 22:12:28', 0);
 INSERT INTO `att_staff_leave` VALUES (74, 5, 10, 3, '2024-04-30', 1, NULL, NULL, '2024-04-28 22:21:55', '2026-04-24 08:26:26', 0);
-INSERT INTO `att_staff_leave` VALUES (75, 1, 2, 0, '2026-05-07', 4, NULL, NULL, '2026-04-24 08:27:36', '2026-04-24 16:22:04', 0);
 
 -- ----------------------------
 -- Table structure for att_staff_overtime
@@ -372,7 +371,8 @@ CREATE TABLE `per_menu`  (
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
   `is_deleted` tinyint UNSIGNED NOT NULL DEFAULT 0,
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_menu_code_active` (((CASE WHEN `is_deleted` = 0 THEN `code` END))) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 102 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '菜单表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -423,10 +423,8 @@ INSERT INTO `per_menu` VALUES (67, 'menu_delete', '删除', 'remove-outline', 'p
 INSERT INTO `per_menu` VALUES (68, 'menu_edit', '编辑', 'edit', 'permission:menu:edit', 4, 2, 1, NULL, '2024-04-12 14:14:41', '2024-04-12 14:17:46', 0);
 INSERT INTO `per_menu` VALUES (69, 'menu_search', '查询', 'search', 'permission:menu:search', 4, 2, 1, NULL, '2024-04-12 14:15:36', '2024-04-13 11:27:01', 0);
 INSERT INTO `per_menu` VALUES (72, 'leave_search', '查询', 'search', 'performance:leave:search', 19, 2, 1, NULL, '2024-04-12 15:10:32', '2024-04-13 11:26:52', 0);
-INSERT INTO `per_menu` VALUES (73, 'leave_import', '导入', 'bottom', 'performance:leave:import', 19, 2, 1, NULL, '2024-04-12 15:11:26', NULL, 0);
 INSERT INTO `per_menu` VALUES (74, 'leave_export', '导出', 'top', 'performance:leave:export', 19, 2, 1, NULL, '2024-04-12 15:12:30', NULL, 0);
-INSERT INTO `per_menu` VALUES (75, 'leave_approve', '审批通过', 'check', 'performance:leave:approve', 19, 2, 1, NULL, '2024-04-12 15:16:39', NULL, 0);
-INSERT INTO `per_menu` VALUES (76, 'leave_reject', '驳回', 'close', 'performance:leave:reject', 19, 2, 1, NULL, '2024-04-12 15:18:31', NULL, 0);
+INSERT INTO `per_menu` VALUES (75, 'leave_audit', '审批任务', 'check', 'performance:leave:audit', 19, 2, 1, NULL, '2024-04-12 15:16:39', NULL, 0);
 INSERT INTO `per_menu` VALUES (77, 'attendance_search', '查询', 'search', 'performance:attendance:search', 20, 2, 1, NULL, '2024-04-12 15:21:03', '2024-04-13 11:26:49', 0);
 INSERT INTO `per_menu` VALUES (78, 'attendance_import', '导入', 'bottom', 'performance:attendance:import', 20, 2, 1, NULL, '2024-04-12 15:23:56', NULL, 0);
 INSERT INTO `per_menu` VALUES (79, 'attendance_export', '导出考勤报表', 'top', 'performance:attendance:export', 20, 2, 1, NULL, '2024-04-12 15:24:45', NULL, 0);
@@ -474,13 +472,9 @@ INSERT INTO `per_menu` VALUES (96, 'city_search', '查询', 'search', 'money:cit
 INSERT INTO `per_menu` VALUES (97, 'city_import', '导入', 'bottom', 'money:city:import', 18, 2, 1, NULL, '2024-04-12 16:31:39', NULL, 0);
 INSERT INTO `per_menu` VALUES (98, 'city_export', '导出', 'top', 'money:city:export', 18, 2, 1, NULL, '2024-04-12 16:32:07', NULL, 0);
 INSERT INTO `per_menu` VALUES (99, 'menu_enable', '启用禁用', 'open', 'permission:menu:enable', 4, 2, 1, NULL, '2024-04-12 16:33:57', NULL, 0);
-INSERT INTO `per_menu` VALUES (100, 'leave_claim', '拾取任务', 's-claim', 'performance:leave:claim', 19, 2, 1, NULL, '2024-04-28 21:59:17', NULL, 0);
-INSERT INTO `per_menu` VALUES (101, 'leave_revert', '归还任务', 's-release', 'performance:leave:revert', 19, 2, 1, NULL, '2024-04-28 22:00:15', NULL, 0);
 INSERT INTO `per_menu` (`code`, `name`, `icon`, `permission`, `parent_id`, `level`, `status`, `create_time`, `is_deleted`)
 VALUES
-('leave_apply', '申请请假', 'edit', 'performance:leave:apply', 19, 2, 1, NOW(), 0),
-('leave_audit', '审批任务', 'check', 'performance:leave:audit', 19, 2, 1, NOW(), 0),
-('leave_cancel', '撤销请假', 'close', 'performance:leave:cancel', 19, 2, 1, NOW(), 0);
+('leave_apply', '申请请假', 'edit', 'performance:leave:apply', 19, 2, 1, NOW(), 0);
 
 INSERT INTO `per_menu` VALUES (121, 'kb', '智能问答', 'chat-dot-round', NULL, 0, 0, 1, NULL, '2026-09-14 10:00:00', NULL, 0);
 INSERT INTO `per_menu` VALUES (122, 'chat', '聊天', 'chat-line-round', NULL, 121, 1, 1, NULL, '2026-09-15 10:00:00', NULL, 0);
@@ -632,10 +626,8 @@ INSERT INTO `per_role_menu` VALUES (3133, 5, 59);
 INSERT INTO `per_role_menu` VALUES (3134, 5, 14);
 INSERT INTO `per_role_menu` VALUES (3135, 5, 19);
 INSERT INTO `per_role_menu` VALUES (3136, 5, 72);
-INSERT INTO `per_role_menu` VALUES (3137, 5, 73);
 INSERT INTO `per_role_menu` VALUES (3138, 5, 74);
 INSERT INTO `per_role_menu` VALUES (3139, 5, 75);
-INSERT INTO `per_role_menu` VALUES (3140, 5, 76);
 INSERT INTO `per_role_menu` VALUES (3141, 5, 20);
 INSERT INTO `per_role_menu` VALUES (3142, 5, 77);
 INSERT INTO `per_role_menu` VALUES (3143, 5, 78);
@@ -691,10 +683,8 @@ INSERT INTO `per_role_menu` VALUES (3194, 6, 98);
 INSERT INTO `per_role_menu` VALUES (3221, 8, 14);
 INSERT INTO `per_role_menu` VALUES (3222, 8, 19);
 INSERT INTO `per_role_menu` VALUES (3223, 8, 72);
-INSERT INTO `per_role_menu` VALUES (3224, 8, 73);
 INSERT INTO `per_role_menu` VALUES (3225, 8, 74);
 INSERT INTO `per_role_menu` VALUES (3226, 8, 75);
-INSERT INTO `per_role_menu` VALUES (3227, 8, 76);
 INSERT INTO `per_role_menu` VALUES (3228, 8, 20);
 INSERT INTO `per_role_menu` VALUES (3229, 8, 77);
 INSERT INTO `per_role_menu` VALUES (3230, 8, 78);
@@ -744,12 +734,8 @@ INSERT INTO `per_role_menu` VALUES (3273, 9, 98);
 INSERT INTO `per_role_menu` VALUES (3680, 7, 14);
 INSERT INTO `per_role_menu` VALUES (3681, 7, 19);
 INSERT INTO `per_role_menu` VALUES (3682, 7, 72);
-INSERT INTO `per_role_menu` VALUES (3683, 7, 73);
 INSERT INTO `per_role_menu` VALUES (3684, 7, 74);
 INSERT INTO `per_role_menu` VALUES (3685, 7, 75);
-INSERT INTO `per_role_menu` VALUES (3686, 7, 76);
-INSERT INTO `per_role_menu` VALUES (3687, 7, 100);
-INSERT INTO `per_role_menu` VALUES (3688, 7, 101);
 INSERT INTO `per_role_menu` VALUES (3689, 7, 20);
 INSERT INTO `per_role_menu` VALUES (3690, 7, 77);
 INSERT INTO `per_role_menu` VALUES (3691, 7, 78);
@@ -762,12 +748,8 @@ INSERT INTO `per_role_menu` VALUES (3697, 7, 83);
 INSERT INTO `per_role_menu` VALUES (3698, 7, 84);
 INSERT INTO `per_role_menu` VALUES (3699, 2, 19);
 INSERT INTO `per_role_menu` VALUES (3700, 2, 72);
-INSERT INTO `per_role_menu` VALUES (3701, 2, 73);
 INSERT INTO `per_role_menu` VALUES (3702, 2, 74);
 INSERT INTO `per_role_menu` VALUES (3703, 2, 75);
-INSERT INTO `per_role_menu` VALUES (3704, 2, 76);
-INSERT INTO `per_role_menu` VALUES (3705, 2, 100);
-INSERT INTO `per_role_menu` VALUES (3706, 2, 101);
 INSERT INTO `per_role_menu` VALUES (3707, 2, 17);
 INSERT INTO `per_role_menu` VALUES (3708, 2, 15);
 INSERT INTO `per_role_menu` VALUES (3709, 2, 85);

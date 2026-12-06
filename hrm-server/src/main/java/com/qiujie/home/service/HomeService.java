@@ -133,19 +133,15 @@ public class HomeService {
             HashMap<String, Object> map = new HashMap<>();
             Date date = DateUtil.parse(day, "yyyyMMdd").toSqlDate();
             Attendance attendance = this.attendanceMapper.queryByStaffIdAndDate(id, date);
-            if (attendance == null) {
-                // 如果是周末就休假
-                if (DateUtil.isWeekend(date) || this.datetimeUtil.isHoliday(date)) {
-                    map.put("message", AttendanceStatusEnum.LEAVE.getMessage());
-                    map.put("tagType",AttendanceStatusEnum.LEAVE.getTagType());
-                } else {
-                    map.put("message",AttendanceStatusEnum.NORMAL.getMessage());
-                    map.put("tagType",AttendanceStatusEnum.NORMAL.getTagType());
-                }
-            } else {
-                map.put("message",attendance.getStatus().getMessage());
-                map.put("tagType",attendance.getStatus().getTagType());
+            AttendanceStatusEnum status = attendance == null ? null : attendance.getStatus();
+            if (status == null) {
+                // 无记录，或历史脏数据状态为空：周末与节假日显示休假，其余显示正常
+                status = DateUtil.isWeekend(date) || this.datetimeUtil.isHoliday(date)
+                        ? AttendanceStatusEnum.LEAVE
+                        : AttendanceStatusEnum.NORMAL;
             }
+            map.put("message", status.getMessage());
+            map.put("tagType", status.getTagType());
             list.add(map);
         }
         return Response.success(list);

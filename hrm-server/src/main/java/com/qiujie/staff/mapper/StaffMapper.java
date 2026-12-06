@@ -29,7 +29,14 @@ public interface StaffMapper extends BaseMapper<Staff> {
     @Select("select ss.id , ss.code, ss.name, ss.gender, ss.pwd password, ss.avatar, ss.birthday, ss.phone, ss.address, ss.remark,ss.status, ss.dept_id,sd.name dept_name from sys_staff ss left join sys_dept sd on ss.dept_id = sd.id where ss.is_deleted = 0")
     List<StaffDeptVO> queryStaffDeptVO();
 
-    @Select("select ss.* from sys_staff ss inner join per_staff_role psr on ss.id = psr.staff_id inner join per_role pr on psr.role_id = pr.id where ss.is_deleted = 0 and pr.code = #{code}")
+    /**
+     * 按角色查询可用员工，用于确定审批候选人。
+     * 只返回启用中的员工：禁用员工无法登录，派给他们的审批任务会无人处理。
+     *
+     * @param code 角色编码，如 hr / manager
+     * @return 启用中的该角色员工列表
+     */
+    @Select("select ss.* from sys_staff ss inner join per_staff_role psr on ss.id = psr.staff_id inner join per_role pr on psr.role_id = pr.id where ss.is_deleted = 0 and ss.status = 1 and pr.code = #{code}")
     List<Staff> queryByRole(@Param("code") String code);
 
 }

@@ -28,6 +28,7 @@ import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
 import com.qiujie.salary.util.SalaryUtil;
 import com.qiujie.util.EasyExcelUtil;
+import com.qiujie.util.DatetimeUtil;
 import com.qiujie.staff.service.SecurityUtil;
 import com.qiujie.salary.vo.StaffSalaryVO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,6 +81,9 @@ public class SalaryService extends ServiceImpl<SalaryMapper, Salary> {
 
     @Autowired
     private SecurityUtil securityUtil;
+
+    @Autowired
+    private DatetimeUtil datetimeUtil;
 
     public ResponseDTO add(Salary salary) {
         if (save(salary)) {
@@ -182,12 +186,12 @@ public class SalaryService extends ServiceImpl<SalaryMapper, Salary> {
             attendanceCounts.put(AttendanceStatusEnum.ABSENTEEISM.getCode(),
                     this.attendanceMapper.countTimes(staffSalaryVO.getStaffId(),
                             AttendanceStatusEnum.ABSENTEEISM.getCode(), startDate, endDate));
-            // 休假扣款仅计工作日（跳过周末）
+            // 休假扣款仅计工作日：节假日与周末不扣，补班日（周末上班）要扣
             int leaveWorkdayCount = 0;
             List<Date> leaveDateList = this.attendanceMapper.queryLeaveDate(staffSalaryVO.getStaffId(),
                     AttendanceStatusEnum.LEAVE.getCode(), startDate, endDate);
             for (Date date : leaveDateList) {
-                if (!DateUtil.isWeekend(date)) {
+                if (this.datetimeUtil.isWorkday(date)) {
                     leaveWorkdayCount++;
                 }
             }

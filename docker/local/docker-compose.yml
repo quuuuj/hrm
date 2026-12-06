@@ -7,6 +7,8 @@ services:
     container_name: hrm-mysql
     environment:
       MYSQL_ROOT_PASSWORD: 123456
+      # 容器时区与宿主机、应用一致，否则 CURRENT_TIMESTAMP 落库比本地时间慢 8 小时
+      TZ: Asia/Shanghai
     ports:
       - "3306:3306"
     volumes:
