@@ -2,6 +2,7 @@ package com.qiujie.filetask.engine;
 
 import com.alibaba.excel.EasyExcel;
 import com.alibaba.excel.ExcelWriter;
+import com.alibaba.excel.annotation.ExcelProperty;
 import com.alibaba.excel.context.AnalysisContext;
 import com.alibaba.excel.event.AnalysisEventListener;
 import com.alibaba.excel.write.metadata.WriteSheet;
@@ -30,7 +31,14 @@ import java.io.File;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -48,7 +56,6 @@ public class FileTaskEngine {
 
     private static final int DB_BATCH_SIZE = 200;
     private static final int IMPORT_BATCH_SIZE = 500;
-    private static final int HEAD_ROW_NUMBER = 2;
     private static final int EXPORT_PAGE_SIZE = 500;
     private static final int ERROR_EXPORT_PAGE_SIZE = 1000;
 
@@ -166,6 +173,72 @@ public class FileTaskEngine {
     // ==================== 任务执行 ====================
 
     /**
+     * 与导入 DTO 无关地取当前行的各列文本，用于识别表头。
+     * <p>
+     * 不绑定 DTO 读取时 EasyExcel 把每个单元格的原始值交给监听器（文本、数字都是原值），
+     * 直接转成字符串即可，不受字段类型影响。
+     * </p>
+     */
+    private static Map<Integer, String> rawRowTexts(Map<Integer, Object> row) {
+        Map<Integer, String> texts = new HashMap<>();
+        if (row == null) {
+            return texts;
+        }
+        row.forEach((index, cell) -> {
+            if (cell != null) {
+                texts.put(index, cell.toString());
+            }
+        });
+        return texts;
+    }
+
+    /**
+     * 扫描源文件，返回表头所在行的下标（从 0 开始，可直接用于 {@code headRowNumber}）；找不到返回 null。
+     */
+    private static Integer findHeaderRow(File sourceFile, Class<?> rowClass) {
+        AtomicInteger headerRowIndex = new AtomicInteger(-1);
+        EasyExcel.read(sourceFile, new AnalysisEventListener<Map<Integer, Object>>() {
+            @Override
+            public void invoke(Map<Integer, Object> row, AnalysisContext context) {
+                if (headerRowIndex.get() < 0 && isHeaderRow(rowClass, rawRowTexts(row))) {
+                    headerRowIndex.set(context.readRowHolder().getRowIndex());
+                }
+            }
+
+            @Override
+            public void doAfterAllAnalysed(AnalysisContext context) {
+                // 扫描完毕
+            }
+        }).headRowNumber(0).sheet().doRead();
+        return headerRowIndex.get() < 0 ? null : headerRowIndex.get();
+    }
+
+    /**
+     * 判断某一行是否是导入模板的表头：交给 DTO 的 {@link ImportRow#isHeaderRow} 按声明的列名比对
+     */
+    static boolean isHeaderRow(Class<?> rowClass, Map<Integer, String> texts) {
+        if (texts.isEmpty()) {
+            return false;
+        }
+        try {
+            ImportRow probe = (ImportRow) rowClass.getDeclaredConstructor().newInstance();
+            return probe.isHeaderRow(texts);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("导入行类型无法实例化: " + rowClass.getName(), e);
+        }
+    }
+
+    /** 导入 DTO 声明的列名，找不到表头时用于提示用户正确模板长什么样 */
+    private static Set<String> excelHeadNames(Class<?> rowClass) {
+        return Arrays.stream(rowClass.getDeclaredFields())
+                .map(field -> field.getAnnotation(ExcelProperty.class))
+                .filter(Objects::nonNull)
+                .flatMap(property -> Arrays.stream(property.value()))
+                .filter(name -> name != null && !name.trim().isEmpty())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
      * 执行异步导入。
      * 流式读取源文件，每攒够一批行交给 processor 批量处理，任务结算统一在此完成。
      *
@@ -184,17 +257,27 @@ public class FileTaskEngine {
         try {
             sourceFile = artifactStore.resolveSource(task.getSourceFilePath());
             List<T> rows = new ArrayList<>(IMPORT_BATCH_SIZE);
+            // 第一遍按原始单元格读取（不绑定 DTO），逐行找到表头。
+            // 表头行里的「员工id」落到 Integer 字段会转换失败，所以不能用 DTO 遍历来判断哪行是表头
+            Integer headerRowIndex = findHeaderRow(sourceFile, processor.getRowClass());
+            if (headerRowIndex == null) {
+                // 找不到表头说明模板不对，直接让任务失败，比逐行报「字段为空」更容易定位问题
+                fail(taskId, "未找到表头，请确认表格第 1 行或第 2 行是列名（"
+                        + String.join("、", excelHeadNames(processor.getRowClass())) + "）");
+                return;
+            }
+
+            // 第二遍按 DTO 绑定数据，表头本身及之前的标题行、空行由 EasyExcel 跳过
             EasyExcel.read(sourceFile, processor.getRowClass(), new AnalysisEventListener<T>() {
                 @Override
                 public void invoke(T data, AnalysisContext context) {
                     if (data instanceof ImportRow row) {
-                        // EasyExcel 行下标从 0 开始，Excel 行号从 1 开始
                         row.setRowNum(context.readRowHolder().getRowIndex() + 1);
-                    }
-                    rows.add(data);
-                    if (rows.size() >= IMPORT_BATCH_SIZE) {
-                        processBatch(new ArrayList<>(rows), taskId, processor);
-                        rows.clear();
+                        rows.add(data);
+                        if (rows.size() >= IMPORT_BATCH_SIZE) {
+                            processBatch(new ArrayList<>(rows), taskId, processor);
+                            rows.clear();
+                        }
                     }
                 }
 
@@ -205,7 +288,7 @@ public class FileTaskEngine {
                         rows.clear();
                     }
                 }
-            }).headRowNumber(HEAD_ROW_NUMBER).sheet().doRead();
+            }).headRowNumber(headerRowIndex + 1).sheet().doRead();
 
             FileTask finishedTask = getById(taskId);
             if (finishedTask != null && finishedTask.getProcessedCount() != null) {

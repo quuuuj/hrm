@@ -22,7 +22,6 @@ import com.qiujie.filetask.entity.FileTaskError;
 import com.qiujie.filetask.service.FileTaskService;
 import com.qiujie.attendance.mapper.AttendanceMapper;
 import com.qiujie.salary.mapper.SalaryMapper;
-import com.qiujie.staff.entity.Staff;
 import com.qiujie.staff.mapper.StaffMapper;
 import com.qiujie.common.dto.Response;
 import com.qiujie.common.dto.ResponseDTO;
@@ -222,6 +221,10 @@ public class SalaryService extends ServiceImpl<SalaryMapper, Salary> {
     }
 
     public ResponseDTO setSalary(Salary salary) {
+        String invalid = validateSalary(salary);
+        if (invalid != null) {
+            return Response.error(invalid);
+        }
         QueryWrapper<Salary> query = new QueryWrapper<>();
         applyDerivedSalary(salary);
         query.eq("month", salary.getMonth()).eq("staff_id", salary.getStaffId());
@@ -229,6 +232,28 @@ public class SalaryService extends ServiceImpl<SalaryMapper, Salary> {
             return Response.success();
         }
         return Response.error();
+    }
+
+    /** 校验薪资入参：手工设置与 Excel 导入共用，合法时返回 null */
+    private String validateSalary(Salary salary) {
+        if (salary.getStaffId() == null) {
+            return "员工id不能为空";
+        }
+        if (salary.getBaseSalary() == null) {
+            return "基础工资不能为空";
+        }
+        if (salary.getBaseSalary().signum() < 0) {
+            return "基础工资不能为负数";
+        }
+        if (salary.getMonth() == null || !MONTH_PATTERN.matcher(salary.getMonth().trim()).matches()) {
+            return "月份格式应为 yyyyMM";
+        }
+        // 规范化，避免带空白的月份落库后查不到
+        salary.setMonth(salary.getMonth().trim());
+        if (this.staffMapper.selectById(salary.getStaffId()) == null) {
+            return "员工不存在";
+        }
+        return null;
     }
 
     /** 由基础工资折算日薪（月计薪天数 21.75）与时薪（21.75 × 8 小时） */
@@ -277,29 +302,14 @@ public class SalaryService extends ServiceImpl<SalaryMapper, Salary> {
         @Override
         public void processBatch(List<SalaryImportRow> rows, Long taskId,
                                  Consumer<FileTaskError> errorCollector) {
-            Map<Integer, Staff> staffMap = new HashMap<>();
             for (SalaryImportRow row : rows) {
                 String rowData = JSON.toJSONString(row);
                 int rowNum = row.getRowNum() == null ? 0 : row.getRowNum();
-                if (row.getStaffId() == null) {
-                    errorCollector.accept(buildError(taskId, rowNum, rowData, "员工id不能为空"));
-                    continue;
-                }
-                if (row.getMonth() == null || !MONTH_PATTERN.matcher(row.getMonth().trim()).matches()) {
-                    errorCollector.accept(buildError(taskId, rowNum, rowData, "月份格式应为 yyyyMM"));
-                    continue;
-                }
-                if (row.getBaseSalary() == null) {
-                    errorCollector.accept(buildError(taskId, rowNum, rowData, "基础工资不能为空"));
-                    continue;
-                }
-                if (staffMap.computeIfAbsent(row.getStaffId(), id -> service.staffMapper.selectById(id)) == null) {
-                    errorCollector.accept(buildError(taskId, rowNum, rowData, "员工不存在"));
-                    continue;
-                }
-                // 走与手工设置相同的入口：折算日薪/时薪，同员工同月按更新处理
-                if (service.setSalary(toSalary(row)).getCode() != BusinessStatusEnum.SUCCESS.getCode()) {
-                    errorCollector.accept(buildError(taskId, rowNum, rowData, "薪资数据保存失败"));
+                // 走与手工设置相同的入口：同一套入参校验、折算日薪/时薪，同员工同月按更新处理
+                ResponseDTO result = service.setSalary(toSalary(row));
+                if (result.getCode() != BusinessStatusEnum.SUCCESS.getCode()) {
+                    // 回传具体原因（员工不存在、月份格式等），不能统一写成「保存失败」
+                    errorCollector.accept(buildError(taskId, rowNum, rowData, result.getMessage()));
                 }
             }
         }
