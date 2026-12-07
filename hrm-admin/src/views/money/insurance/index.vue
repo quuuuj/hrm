@@ -372,25 +372,33 @@ export default {
       this.dialogForm.formData.comHousePay = this.dialogForm.formData.comHouseRate * this.dialogForm.formData.houseBase
     },
     handleEdit (row) {
-      this.dialogForm.formData = {}
+      // 未设置过社保的员工 cityId 为空：仍要打开弹窗让他从零填一次，
+      // 城市相关数据留空即可，选了城市后比例表与基数范围会重新加载
+      this.dialogForm.formData = { staffId: row.staffId }
+      this.insuranceTable.tableData = [{
+        socLowerLimit: 0,
+        socUpperLimit: 0,
+        houLowerLimit: 0,
+        houUpperLimit: 0
+      }]
       this.dialogForm.isShow = true
-      this.dialogForm.formData.staffId = row.staffId
-      if (row.cityId !== null) {
-        queryCity(row.cityId).then(response => {
-          if (response.code === 200) {
-            this.insuranceTable.tableData = [response.data]
-          } else {
-            this.$message.error(response.message)
-          }
-        })
-        query(row.insuranceId).then(response => {
-          if (response.code === 200) {
-            this.dialogForm.formData = response.data
-          } else {
-            this.$message.error(response.message)
-          }
-        })
+      if (row.cityId == null) {
+        return
       }
+      queryCity(row.cityId).then(response => {
+        if (response.code === 200) {
+          this.insuranceTable.tableData = [response.data]
+        } else {
+          this.$message.error(response.message)
+        }
+      })
+      query(row.insuranceId).then(response => {
+        if (response.code === 200) {
+          this.dialogForm.formData = response.data
+        } else {
+          this.$message.error(response.message)
+        }
+      })
     },
     edit () {
       this.$refs.form.validate(valid => {
@@ -401,7 +409,8 @@ export default {
               this.dialogForm.isShow = false
               this.search()
             } else {
-              this.$message.error('设置失败！')
+              // 服务端校验失败的原因要展示给用户，否则只知道「设置失败」
+              this.$message.error(response.message || '设置失败！')
             }
           })
         } else {
@@ -492,10 +501,19 @@ export default {
     },
     handleImportSuccess (response) {
       if (response.code === 200) {
-        this.$message.success('数据导入成功！')
+        // 服务端逐行校验，部分行失败时仍返回成功，需要把成功/失败条数与前几条原因一起展示
+        const data = response.data || {}
+        const failed = data.failedCount || 0
+        if (failed > 0) {
+          const detail = (data.errors || []).join('；')
+          this.$message.warning('导入完成：成功 ' + data.successCount + ' 条，失败 ' + failed + ' 条' +
+            (detail ? '（' + detail + '）' : ''))
+        } else {
+          this.$message.success('数据导入成功！共 ' + (data.successCount || 0) + ' 条')
+        }
         this.search()
       } else {
-        this.$message.error('数据导入失败！')
+        this.$message.error(response.message || '数据导入失败！')
       }
     }
   },

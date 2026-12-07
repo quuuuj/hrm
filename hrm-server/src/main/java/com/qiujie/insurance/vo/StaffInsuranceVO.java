@@ -24,6 +24,10 @@ public class StaffInsuranceVO implements Serializable {
     @Schema(description = "城市id")
     private Integer cityId;
 
+    @ExcelProperty("城市")
+    @Schema(description = "参保城市")
+    private String cityName;
+
     @Schema(description = "社保id")
     private Integer insuranceId;
 
@@ -90,6 +94,5 @@ public class StaffInsuranceVO implements Serializable {
     @ExcelProperty("社保备注")
     @Schema(description = "社保备注")
     private String socialRemark;
-
 
 }

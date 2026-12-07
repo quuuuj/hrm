@@ -2,46 +2,6 @@ import request, { BASE_API } from '../utils/request'
 
 const url = '/insurance'
 
-/**
- * 添加
- * @param data
- * @returns {AxiosPromise}
- */
-export const add = (data) => {
-  return request({
-    url: url,
-    method: 'post',
-    data
-  })
-}
-
-/**
- * 逻辑删除
- * @param id
- * @returns {AxiosPromise}
- */
-export const del = (id) => {
-  return request({
-    url: url + '/' + id,
-    method: 'delete'
-  })
-}
-
-export const deleteBatch = (ids) => {
-  return request({
-    url: url + '/batch/' + ids,
-    method: 'delete'
-  })
-}
-
-export const edit = (data) => {
-  return request({
-    url: url,
-    method: 'put',
-    data
-  })
-}
-
 // 分页条件查询
 export const list = (params) => {
   return request({
@@ -60,13 +20,6 @@ export const query = (id) => {
 export const queryByStaffId = (id) => {
   return request({
     url: url + '/staff/' + id
-  })
-}
-
-// 查询所有
-export const queryAll = () => {
-  return request({
-    url: url + '/all'
   })
 }
 

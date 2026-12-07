@@ -45,10 +45,12 @@ public class City implements Serializable {
     @TableField("name")
     private String name;
 
+    @ExcelProperty("职工上年度平均月工资")
     @Schema(description = "职工上年度平均月工资")
     @TableField("average_salary")
     private BigDecimal averageSalary;
 
+    @ExcelProperty("职工上年度最低月工资")
     @Schema(description = "职工上年度最低月工资")
     @TableField("lower_salary")
     private BigDecimal lowerSalary;

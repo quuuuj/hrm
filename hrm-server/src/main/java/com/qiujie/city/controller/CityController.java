@@ -9,7 +9,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -59,12 +58,14 @@ public class CityController {
 
     @Operation(summary = "查询")
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('money:city:list','money:city:search','money:insurance:set')")
     public ResponseDTO query(@PathVariable Integer id) {
         return this.cityService.query(id);
     }
 
     @Operation(summary = "查询所有")
     @GetMapping("/all")
+    @PreAuthorize("hasAnyAuthority('money:city:list','money:city:search','money:insurance:set')")
     public ResponseDTO queryAll() {
         return this.cityService.queryAll();
     }

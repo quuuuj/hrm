@@ -4,7 +4,11 @@ import com.alibaba.excel.EasyExcel;
 import com.alibaba.excel.annotation.ExcelIgnore;
 import com.alibaba.excel.annotation.ExcelProperty;
 import com.alibaba.excel.context.AnalysisContext;
+import com.alibaba.excel.enums.CellDataTypeEnum;
 import com.alibaba.excel.event.AnalysisEventListener;
+import com.alibaba.excel.metadata.data.ReadCellData;
+import com.alibaba.excel.metadata.property.ExcelContentProperty;
+import com.alibaba.excel.util.ConverterUtils;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.qiujie.common.enums.BaseEnum;
 
@@ -14,6 +18,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -25,7 +30,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * EasyExcel 同步读写工具类，替代 HutoolExcelUtil。
+ * EasyExcel 同步读写工具类。
  * 内部使用 EasyExcel 的流式 SAX 解析，内存占用远低于 Hutool 的 DOM 模式。
  *
  * @author qiujie
@@ -67,9 +72,12 @@ public class EasyExcelUtil {
      * @param clazz    Excel 行对应的 DTO/VO 类型
      */
     public static <T> void write(HttpServletResponse response, List<T> data, String filename, Class<T> clazz) throws IOException {
-        response.setContentType("application/vnd.ms-excel;charset=utf-8");
+        // 内容类型必须是标准的 xlsx MIME。写成 application/vnd.ms-excel 时部分浏览器会按 .xls
+        // 处理，下载得到的文件双击打不开；文件名同时给 filename* 的 UTF-8 形式，中文名不乱码
+        String encodedFilename = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",
-                "attachment;filename=" + URLEncoder.encode(filename, StandardCharsets.UTF_8) + ".xlsx");
+                "attachment;filename=" + encodedFilename + ".xlsx;filename*=UTF-8''" + encodedFilename + ".xlsx");
         List<Field> fields = resolveExcelFields(clazz);
         List<List<String>> head = fields.stream()
                 .map(field -> Collections.singletonList(resolveHeadName(field)))
@@ -151,11 +159,30 @@ public class EasyExcelUtil {
         BufferedInputStream bufferedInputStream = ensureSupportedExcelStream(inputStream);
         // 不指定 head class，所有行都按单元格原值回调，便于自行定位表头
         // headRowNumber(0)：不把任何行当表头吃掉，表头行本身也要参与扫描
+        // 回调参数是排版后的文本（EasyExcel 按监听器泛型决定），原始单元格数据从行上下文另取：
+        // 字段上配置了转换器时交给转换器处理（比例列要还原单元格格式），否则按「原值 + 单元格样式」排版
         List<Map<Integer, String>> allRows = new ArrayList<>();
+        List<Map<Integer, ReadCellData<?>>> allCells = new ArrayList<>();
         EasyExcel.read(bufferedInputStream, new AnalysisEventListener<Map<Integer, String>>() {
             @Override
             public void invoke(Map<Integer, String> data, AnalysisContext context) {
-                allRows.add(data);
+                Map<Integer, ReadCellData<?>> cells = new HashMap<>();
+                if (context.readRowHolder() != null && context.readRowHolder().getCellMap() != null) {
+                    context.readRowHolder().getCellMap().forEach((index, cell) -> {
+                        if (cell instanceof ReadCellData<?> readCell && readCell.getType() != CellDataTypeEnum.EMPTY) {
+                            cells.put(index, readCell);
+                        }
+                    });
+                }
+                Map<Integer, String> texts = new HashMap<>();
+                cells.forEach((index, cell) -> {
+                    String text = formatCell(cell);
+                    if (text != null) {
+                        texts.put(index, text);
+                    }
+                });
+                allRows.add(texts);
+                allCells.add(cells);
             }
 
             @Override
@@ -189,20 +216,22 @@ public class EasyExcelUtil {
         List<T> rows = new ArrayList<>();
         for (int i = headRowIndex + 1; i < allRows.size(); i++) {
             Map<Integer, String> raw = allRows.get(i);
+            Map<Integer, ReadCellData<?>> cells = allCells.get(i);
             T row = newInstance(clazz);
             for (Map.Entry<String, Field> entry : fieldByHead.entrySet()) {
                 Integer columnIndex = headIndexByName.get(entry.getKey());
                 if (columnIndex == null) {
                     continue;
                 }
-                String value = raw.get(columnIndex);
+                Field field = entry.getValue();
+                String value = convertCell(field, cells.get(columnIndex), raw.get(columnIndex));
                 if (value == null) {
                     continue;
                 }
                 try {
-                    entry.getValue().set(row, value);
+                    field.set(row, value);
                 } catch (IllegalAccessException e) {
-                    throw new IllegalStateException("回填 Excel 字段失败: " + entry.getValue().getName(), e);
+                    throw new IllegalStateException("回填 Excel 字段失败: " + field.getName(), e);
                 }
             }
             int rowNum = i + 1;   // Excel 行号从 1 开始
@@ -212,6 +241,57 @@ public class EasyExcelUtil {
             rows.add(row);
         }
         return rows;
+    }
+
+    /**
+     * 单元格 → 字段值。
+     *
+     * <p>字段上配置了转换器时交给转换器，使其能看到单元格的原始数据与格式（比例列依赖这一点）；
+     * 转换器抛异常时退回文本值，让调用方的行级校验去判定，而不是让整表读取失败。</p>
+     */
+    private static String convertCell(Field field, ReadCellData<?> cellData, String text) {
+        ExcelProperty property = field.getAnnotation(ExcelProperty.class);
+        if (property == null || cellData == null) {
+            return text;
+        }
+        ExcelContentProperty contentProperty = new ExcelContentProperty();
+        try {
+            contentProperty.setConverter(property.converter().getDeclaredConstructor().newInstance());
+        } catch (ReflectiveOperationException e) {
+            return text;
+        }
+        contentProperty.setField(field);
+        try {
+            // 复用 EasyExcel 自己的字段转换入口：字段上配置了转换器就用它，没有则按单元格类型选内置转换器
+            Object value = ConverterUtils.convertToJavaObject(cellData, field, contentProperty,
+                    Collections.emptyMap(), null, null, null);
+            return value == null ? null : value.toString();
+        } catch (RuntimeException e) {
+            // 单格转换失败不中断整表，交由行级校验报告
+            return text;
+        }
+    }
+
+    /**
+     * 按单元格样式把原始值排版成文本，与 EasyExcel 读模型时的默认行为一致：
+     * 文本原样返回；数字按单元格格式排版（百分比样式的 0.08 得到「8%」）。
+     */
+    private static String formatCell(ReadCellData<?> cellData) {
+        String text = cellData.getStringValue();
+        if (text != null) {
+            return text;
+        }
+        BigDecimal number = cellData.getNumberValue();
+        if (number == null) {
+            return null;
+        }
+        try {
+            Object converted = ConverterUtils.convertToJavaObject(cellData, null,
+                    (Class<Object>) null, null, null, Collections.emptyMap(), null, null, null);
+            return converted == null ? null : converted.toString();
+        } catch (RuntimeException e) {
+            return number.stripTrailingZeros().toPlainString();
+        }
     }
 
     /** 表头名 → 列下标 */

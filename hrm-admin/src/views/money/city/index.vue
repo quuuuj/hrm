@@ -268,7 +268,6 @@
 </template>
 <script>
 import { add, deleteBatch, del, edit, getImportApi, list, exp } from '@/api/city'
-import { right } from 'core-js/internals/array-reduce'
 import { mapGetters } from 'vuex'
 import { write } from '@/utils/docs'
 
@@ -368,7 +367,6 @@ export default {
     }
   },
   methods: {
-    right,
     // 重新渲染table组件
     doLayout () {
       this.$nextTick(() => {
@@ -481,10 +479,19 @@ export default {
     },
     handleImportSuccess (response) {
       if (response.code === 200) {
-        this.$message.success('数据导入成功！')
+        // 服务端逐行校验，部分行失败时仍返回成功，需要把成功/失败条数与前几条原因一起展示
+        const data = response.data || {}
+        const failed = data.failedCount || 0
+        if (failed > 0) {
+          const detail = (data.errors || []).join('；')
+          this.$message.warning('导入完成：成功 ' + data.successCount + ' 条，失败 ' + failed + ' 条' +
+            (detail ? '（' + detail + '）' : ''))
+        } else {
+          this.$message.success('数据导入成功！共 ' + (data.successCount || 0) + ' 条')
+        }
         this.loading()
       } else {
-        this.$message.error('数据导入失败！')
+        this.$message.error(response.message || '数据导入失败！')
       }
     }
   },
