@@ -45,6 +45,7 @@ public class IngestionPipeline {
     private static final int PREVIEW_MAX_CHARS = 500;
     private static final int REASON_MAX_CHARS = 500;
 
+
     /** 最大切片字符数 */
     @Value("${kb.chunk.max-size}")
     private int chunkMaxSize;
@@ -52,6 +53,10 @@ public class IngestionPipeline {
     /** 相邻切片重叠字符数 */
     @Value("${kb.chunk.overlap}")
     private int chunkOverlap;
+
+    /** 单条切片估算 token 上限：必须低于嵌入模型上下文，否则整篇在向量化处被拒 */
+    @Value("${kb.chunk.max-tokens:720}")
+    private int chunkMaxTokens;
 
     @Autowired
     private DocumentMapper documentMapper;
@@ -90,7 +95,9 @@ public class IngestionPipeline {
         chunkMapper.deleteByDocumentId(documentId);
 
         String fullText = readFullText(document);
-        List<ChunkUtil.ChunkResult> chunks = ChunkUtil.split(fullText, chunkMaxSize, chunkOverlap);
+        // token 上限按「2 字符/token」折算成字符预算：中文约 1.5、英文约 4，取保守值
+        int tokenCharBudget = Math.max(1, Math.min(chunkMaxSize, chunkMaxTokens * 2));
+        List<ChunkUtil.ChunkResult> chunks = ChunkUtil.split(fullText, chunkMaxSize, chunkOverlap, tokenCharBudget);
 
         // 向量化先于落库：任一批失败就抛异常，整篇不写切片（顶层结算 FAILED）
         // 向量化由 EmbeddingClient 分批；任一批失败即抛出，整篇不写切片（顶层结算 FAILED）

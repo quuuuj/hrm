@@ -125,12 +125,15 @@ storage:
     secret-key: minioadmin
     bucket: hrm
 
-# 知识库模块配置（仅保留知识库自身的开关与切片参数；检索与问答评估归 chat.*）
+# 知识库模块配置（切片参数；检索与问答评估归 chat.*）
 kb:
-  enabled: true
   chunk:
     max-size: 1000
     overlap: 100
+    # 单条切片估算 token 上限，按 2 字符/token 折算成 1800 字符预算（max-size 以内不生效）。
+    # 嵌入模型的上下文通常只有 8K token，而 max-size 计的是字符：长英文段落字符少、token 多，
+    # 只靠字符上限会在向量化接口处被整篇拒绝，因此必须再守一道 token 线。
+    max-tokens: 720
 
 # 问答模块配置：窗口预算 + 检索 + 证据评估（消费者均在 chat/service/）
 chat:
