@@ -68,7 +68,7 @@
         <el-table-column prop="oldName" label="文件名称" min-width="220" align="center" fixed/>
         <el-table-column prop="type" label="类型" min-width="80" align="center"/>
         <el-table-column prop="size" label="大小(KB)" min-width="90" align="center"/>
-        <el-table-column label="知识库状态" min-width="110" align="center">
+        <el-table-column label="状态" min-width="110" align="center">
           <template slot-scope="scope">
             <el-tag :type="statusTagType(scope.row.status)">
               {{ statusLabel(scope.row.status) }}
@@ -82,14 +82,6 @@
         </el-table-column>
         <el-table-column prop="staffName" label="上传者" min-width="100" align="center"/>
         <el-table-column prop="createTime" label="上传时间" min-width="150" align="center"/>
-        <el-table-column prop="failureReason" label="失败原因" min-width="160" align="center">
-          <template slot-scope="scope">
-            <span v-if="scope.row.failureReason" :title="scope.row.failureReason" style="color:#f56c6c">
-              {{ scope.row.failureReason }}
-            </span>
-            <span v-else style="color:#909399">-</span>
-          </template>
-        </el-table-column>
         <el-table-column label="操作" width="300" fixed="right" align="center">
           <template slot-scope="scope">
             <el-button

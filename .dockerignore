@@ -5,9 +5,7 @@
 .git
 .gitignore
 .idea
-.vscode
 .claude
-.codex
 .playwright-mcp
 .worktrees
 db
