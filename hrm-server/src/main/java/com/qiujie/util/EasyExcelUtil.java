@@ -163,6 +163,7 @@ public class EasyExcelUtil {
         // 字段上配置了转换器时交给转换器处理（比例列要还原单元格格式），否则按「原值 + 单元格样式」排版
         List<Map<Integer, String>> allRows = new ArrayList<>();
         List<Map<Integer, ReadCellData<?>>> allCells = new ArrayList<>();
+        List<Map<Integer, BigDecimal>> allOriginals = new ArrayList<>();
         EasyExcel.read(bufferedInputStream, new AnalysisEventListener<Map<Integer, String>>() {
             @Override
             public void invoke(Map<Integer, String> data, AnalysisContext context) {
@@ -183,6 +184,7 @@ public class EasyExcelUtil {
                 });
                 allRows.add(texts);
                 allCells.add(cells);
+                allOriginals.add(originalNumbers(cells));
             }
 
             @Override
@@ -224,7 +226,8 @@ public class EasyExcelUtil {
                     continue;
                 }
                 Field field = entry.getValue();
-                String value = convertCell(field, cells.get(columnIndex), raw.get(columnIndex));
+                String value = convertCell(field, cells.get(columnIndex), raw.get(columnIndex),
+                        allOriginals.get(i));
                 if (value == null) {
                     continue;
                 }
@@ -243,17 +246,43 @@ public class EasyExcelUtil {
         return rows;
     }
 
+    /** 八字节的双精度 IEEE 754 表示，并把 NaN 归一，供按位比较两个数值是否相等 */
+    private static long bits(double value) {
+        return Double.isNaN(value) ? 0x7ff8000000000000L : Double.doubleToLongBits(value);
+    }
+
+    /**
+     * 复制一份数值单元格的原始值。
+     *
+     * <p>EasyExcel 复用行上下文里的单元格对象：同一份数据会被先后交给每个字段的转换器，
+     * 而按单元格样式转换（例如日期）会就地改写其中的数值。行回调结束时立刻按位复制一份原始值，
+     * 供后面拿到这些单元格的转换器按需还原。</p>
+     */
+    private static Map<Integer, BigDecimal> originalNumbers(Map<Integer, ReadCellData<?>> cells) {
+        Map<Integer, BigDecimal> result = new HashMap<>();
+        cells.forEach((index, cell) -> {
+            if (cell.getOriginalNumberValue() != null) {
+                result.put(index, cell.getOriginalNumberValue());
+            }
+        });
+        return result;
+    }
+
     /**
      * 单元格 → 字段值。
      *
      * <p>字段上配置了转换器时交给转换器，使其能看到单元格的原始数据与格式（比例列依赖这一点）；
+     * 交给转换器之前先按读取时复制的原始值还原——单元格数值若在之前的字段转换中被按样式改写
+     * （例如工资列的日期格式），后面字段拿到的就不再是表格里的值。
      * 转换器抛异常时退回文本值，让调用方的行级校验去判定，而不是让整表读取失败。</p>
      */
-    private static String convertCell(Field field, ReadCellData<?> cellData, String text) {
+    private static String convertCell(Field field, ReadCellData<?> cellData, String text,
+                                      Map<Integer, BigDecimal> originals) {
         ExcelProperty property = field.getAnnotation(ExcelProperty.class);
         if (property == null || cellData == null) {
             return text;
         }
+        restoreOriginal(cellData, originals);
         ExcelContentProperty contentProperty = new ExcelContentProperty();
         try {
             contentProperty.setConverter(property.converter().getDeclaredConstructor().newInstance());
@@ -269,6 +298,23 @@ public class EasyExcelUtil {
         } catch (RuntimeException e) {
             // 单格转换失败不中断整表，交由行级校验报告
             return text;
+        }
+    }
+
+    /** 单元格当前数值若已偏离读取时的原始值，按快照还原；原始值本就为空的单元格不动 */
+    private static void restoreOriginal(ReadCellData<?> cellData, Map<Integer, BigDecimal> originals) {
+        BigDecimal current = cellData.getNumberValue();
+        if (current == null || originals.isEmpty()) {
+            return;
+        }
+        // 第一个条件只用来排除「当前数值恰好等于某个原始值」的单元格，不能单独作为改写依据：
+        // 旧版 Excel 按 15 位有效数字存储，0.07000000000000001 与 0.07 存储值本就不同
+        boolean processed = originals.values().stream()
+                .anyMatch(original -> bits(original.doubleValue()) != bits(current.doubleValue()))
+                && cellData.getOriginalNumberValue() != null
+                && bits(cellData.getOriginalNumberValue().doubleValue()) != bits(current.doubleValue());
+        if (processed) {
+            cellData.setNumberValue(cellData.getOriginalNumberValue());
         }
     }
 

@@ -17,12 +17,14 @@ import java.util.regex.Pattern;
  * <p>比例通常以百分比录入，单元格里存的是 0.08 这样的小数，显示为 8%。若用默认的字符串
  * 转换器，读到的是按单元格格式排版后的文本「8%」，十进制解析失败，整行被跳过。</p>
  *
- * <p>本转换器把样式为百分比的数值还原成小数（8% → 0.08，8.5% → 0.085）；文本形式
- * 「8%」「8％」同样还原；其余内容原样返回，交由调用方的行级校验判断是否合法。</p>
+ * <p>本转换器把文本形式的百分比还原成小数（「8%」→ 0.08，「8.5%」→ 0.085）；
+ * 数值单元格原样返回，交由调用方的行级校验判断是否合法。</p>
  *
- * <p>实现上不使用 {@link ReadCellData#getNumberValue()}，而用
- * {@link ReadCellData#getOriginalNumberValue()}：EasyExcel 对每行的单元格只解析一次，
- * 之后复用同一份数据，排在后面的字段拿到的是前一个字段换算后的结果。读取原值可以避免这种串味。</p>
+ * <p>数值一律取 {@link ReadCellData#getOriginalNumberValue()}，不能用
+ * {@link ReadCellData#getNumberValue()}：后者是 EasyExcel 按单元格格式及前置字段
+ * 处理后的结果，百分比样式的 0.08 已被换算成 8。原值不受单元格格式影响，而百分比样式的
+ * 格子存的就是 0.08、只是显示成 8%，所以原值直接当作小数返回，不能再除以 100；
+ * 只有文本「8%」这种把百分号写进内容的单元格才需要换算。</p>
  *
  * <p>注意 EasyExcel 3.3.4 在按字段配置转换器时，写操作也会走进 {@link #convertToJavaData}，
  * 因此读取方法必须容忍入参为 null（写路径传进来的就是 null），否则导出时会抛空指针。</p>
@@ -34,14 +36,11 @@ import java.util.regex.Pattern;
  */
 public class ExcelRatioStringConverter implements Converter<String> {
 
-    /** 百分比样式中数值与显示值之间的换算基准 */
+    /** 文本「8%」换算成小数的基准 */
     private static final BigDecimal PERCENT = new BigDecimal("100");
 
     /** 读小数最多保留的位数，避免 0.07000000000000001 这类浮点误差被原样写进库 */
     private static final int MAX_SCALE = 12;
-
-    /** 单元格格式中的百分号，排除引号里的字面文本 */
-    private static final Pattern PERCENT_FORMAT = Pattern.compile("%");
 
     /** 文本形式的百分比：8%、8.5％ */
     private static final Pattern TEXT_PERCENT = Pattern.compile("^(-?\\d+(\\.\\d+)?)\\s*[%％]$");
@@ -63,39 +62,13 @@ public class ExcelRatioStringConverter implements Converter<String> {
             String text = cellData.getStringValue();
             return text == null ? null : normalizePercentText(text);
         }
-        if (number.signum() != 0 && isPercentStyle(cellData)) {
-            number = number.divide(PERCENT);
-        }
+        // 数值单元格存的就是小数本身，百分比样式只影响显示（getNumberValue 才带样式换算），原值直接返回
         return number.setScale(MAX_SCALE, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     @Override
     public WriteCellData<?> convertToExcelData(WriteConverterContext<String> context) {
         return new WriteCellData<>(context == null ? null : context.getValue());
-    }
-
-    private static boolean isPercentStyle(ReadCellData<?> cellData) {
-        if (cellData.getDataFormatData() == null) {
-            return false;
-        }
-        String format = cellData.getDataFormatData().getFormat();
-        return format != null && PERCENT_FORMAT.matcher(stripQuoted(format)).find();
-    }
-
-    /** 去掉格式串里被引号包裹的字面文本，避免把 "% 完成" 这类文字里的百分号当成百分比格式 */
-    private static String stripQuoted(String format) {
-        StringBuilder result = new StringBuilder();
-        boolean quoted = false;
-        for (char ch : format.toCharArray()) {
-            if (ch == '"') {
-                quoted = !quoted;
-                continue;
-            }
-            if (!quoted) {
-                result.append(ch);
-            }
-        }
-        return result.toString();
     }
 
     private static String normalizePercentText(String text) {
