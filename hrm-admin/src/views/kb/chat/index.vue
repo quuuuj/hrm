@@ -63,6 +63,37 @@
           </div>
           <div class="chat-bubble">
             <div class="chat-text" v-html="renderMessage(msg.content)" />
+            <!-- 引用来源：仅助手回答且确有检索依据时展示，可折叠，每个分片为一个文字链接 -->
+            <div v-if="msg.role !== 'USER' && groupedCitations(msg).length" class="citation-block">
+              <div class="citation-title" @click="toggleCitations(msg)">
+                <i :class="isCitationsOpen(msg) ? 'el-icon-arrow-down' : 'el-icon-arrow-right'" />
+                参考来源（{{ groupedCitations(msg).length }}）
+              </div>
+              <ul v-show="isCitationsOpen(msg)" class="citation-list">
+                <li
+                  v-for="(group, gi) in groupedCitations(msg)"
+                  :key="gi"
+                  class="citation-group"
+                >
+                  <div class="citation-doc">
+                    <i class="el-icon-document" />
+                    {{ group.documentName || '未命名文档' }}
+                    <span v-if="group.items.length > 1" class="citation-count">
+                      {{ group.items.length }} 段
+                    </span>
+                  </div>
+                  <div class="citation-links">
+                    <span
+                      v-for="(c, ci) in group.items"
+                      :key="ci"
+                      class="citation-link"
+                      :title="citationTitle(c)"
+                      @click="openCitationChunk(c)"
+                    >{{ citationLabel(c) }}</span>
+                  </div>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
 
@@ -109,11 +140,33 @@
         </div>
       </div>
     </div>
+
+    <!-- 引用切片原文弹窗 -->
+    <el-dialog
+      title="切片原文"
+      :visible.sync="chunkDialog.visible"
+      width="680px"
+      append-to-body
+    >
+      <div v-loading="chunkDialog.loading" class="chunk-dialog-body">
+        <template v-if="chunkDialog.data">
+          <p class="chunk-meta">
+            <i class="el-icon-document" />
+            {{ chunkDialog.data.documentName || '未命名文档' }}
+            <span class="chunk-index">第 {{ (chunkDialog.data.chunkIndex || 0) + 1 }} 段</span>
+          </p>
+          <div class="chunk-text">{{ chunkDialog.data.chunkText }}</div>
+        </template>
+        <p v-else-if="!chunkDialog.loading" class="chunk-empty">
+          {{ chunkDialog.message }}
+        </p>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script>
-import { chatStream, deleteConversation, listConversations, queryMessages } from '@/api/chat'
+import { chatStream, deleteConversation, listConversations, queryCitationChunk, queryMessages } from '@/api/chat'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
@@ -135,7 +188,14 @@ export default {
       nextCursor: null, // 游标分页标记
       question: '', // 输入框内容
       streaming: false, // 当前回复的流式输出状态
-      streamingText: '' // 流式输出中已接收的文本
+      streamingText: '', // 流式输出中已接收的文本
+      openCitations: {}, // 引用列表展开状态，按消息 ID 记录
+      chunkDialog: { // 引用切片原文弹窗
+        visible: false,
+        loading: false,
+        data: null,
+        message: ''
+      }
     }
   },
   computed: {
@@ -162,6 +222,7 @@ export default {
     handleConversationSelect (id) {
       if (this.conversationId === id || this.streaming) return
       this.conversationId = id
+      this.openCitations = {}
       this.refreshMessages(id)
     },
 
@@ -176,7 +237,10 @@ export default {
       return queryMessages(id, { size: 10 }).then(response => {
         if (response.code === 200) {
           const data = response.data || {}
-          this.messages = data.records || []
+          this.messages = (data.records || []).map(msg => ({
+            ...msg,
+            citations: this.parseCitations(msg.structuredPayload)
+          }))
           this.hasMore = data.hasMore || false
           this.nextCursor = data.nextCursor || null
           this.scrollToBottom()
@@ -188,6 +252,93 @@ export default {
       })
     },
 
+    /**
+     * 从消息的结构化载荷里取出引用列表。
+     * 引用在落库时随助手回答一起写入 structured_payload，历史消息因此自带来源；
+     * 用户消息、旧数据、解析失败一律返回空数组，界面不渲染来源区块。
+     */
+    parseCitations (payload) {
+      if (!payload) return []
+      try {
+        const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload
+        return (parsed && parsed.citations) || []
+      } catch (e) {
+        return []
+      }
+    },
+
+    /** 按文档名归并引用：同一份文档的多段切片合并成一条，避免列表被同源切片刷屏 */
+    groupedCitations (msg) {
+      const citations = (msg && msg.citations) || []
+      const groups = []
+      const index = {}
+      citations.forEach(c => {
+        const name = c.documentName || ''
+        if (index[name] === undefined) {
+          index[name] = groups.length
+          groups.push({ documentName: name, items: [c] })
+        } else {
+          groups[index[name]].items.push(c)
+        }
+      })
+      return groups
+    },
+
+    isCitationsOpen (msg) {
+      return !!this.openCitations[msg.id || msg.content]
+    },
+
+    toggleCitations (msg) {
+      const key = msg.id || msg.content
+      this.$set(this.openCitations, key, !this.openCitations[key])
+    },
+
+    /**
+     * 链接文字：取分片开头的若干字作为锚点，过长省略。
+     * 分片常从句中或 Markdown 标记处切开，开头的 # > - 等符号没有信息量，先剥掉再截取；
+     * 摘要为空（旧数据或清洗后无正文）时退回文档名，避免出现空链接。
+     */
+    citationLabel (citation) {
+      const text = ((citation && citation.snippet) || '')
+        .replace(/\s+/g, ' ')
+        .replace(/^(?:[-—–·*>#\s])+/, '')
+        .trim()
+      if (!text) return (citation && citation.documentName) || '（无摘要）'
+      const maxLength = 14
+      return text.length <= maxLength ? text : text.substring(0, maxLength) + '…'
+    },
+
+    /** 悬停提示：链接文字只截取分片开头，补上书名为点击提供判断依据 */
+    citationTitle (citation) {
+      const name = (citation && citation.documentName) || '未命名文档'
+      return '查看《' + name + '》原文'
+    },
+
+    /**
+     * 展开某条引用的切片原文。
+     * 弹窗先出现再加载，避免点击后短暂无反馈；切片可能因文档重建被清理，此时显示失效提示。
+     */
+    openCitationChunk (citation) {
+      if (!citation || !citation.chunkId) return
+      this.chunkDialog = {
+        visible: true,
+        loading: true,
+        data: null,
+        message: ''
+      }
+      queryCitationChunk(citation.chunkId).then(response => {
+        if (response.code === 200) {
+          this.chunkDialog.data = response.data
+        } else {
+          this.chunkDialog.message = response.message || '来源不存在或已失效'
+        }
+      }).catch(() => {
+        this.chunkDialog.message = '切片原文加载失败，请稍后重试'
+      }).finally(() => {
+        this.chunkDialog.loading = false
+      })
+    },
+
     /** 重置为新会话状态，清空消息和输入 */
     startNewConversation () {
       if (this.streaming) return
@@ -196,6 +347,7 @@ export default {
       this.hasMore = false
       this.nextCursor = null
       this.question = ''
+      this.openCitations = {}
     },
 
     /** 加载更早的历史消息（向上滚动触发），插入后恢复滚动位置 */
@@ -209,7 +361,11 @@ export default {
       }).then(response => {
         if (response.code === 200) {
           const data = response.data || {}
-          this.messages.unshift(...(data.records || []))
+          const earlier = (data.records || []).map(msg => ({
+            ...msg,
+            citations: this.parseCitations(msg.structuredPayload)
+          }))
+          this.messages.unshift(...earlier)
           this.hasMore = data.hasMore || false
           this.nextCursor = data.nextCursor || null
           this.$nextTick(() => {
@@ -273,7 +429,7 @@ export default {
           this.conversationId = meta.conversationId || this.conversationId
           this.streaming = false
           this.streamingText = ''
-          // 服务端已落库，强制重拉（不能走 handleConversationSelect：同会话 + 刚结束流式都会被守卫拦掉）
+          // 服务端已落库（引用随回答写入 structured_payload），重拉后来源一并回显
           this.refreshMessages(this.conversationId)
           this.loadConversations()
         },
@@ -514,6 +670,109 @@ export default {
   animation: blink 1s infinite;
   margin-left: 2px;
   font-weight: bold;
+}
+
+/* 引用来源：折叠面板，展开后按文档分组，每个分片为一条文字链接 */
+.citation-block {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #dcdfe6;
+  font-size: 12px;
+}
+
+.citation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #909399;
+  cursor: pointer;
+  user-select: none;
+}
+
+.citation-title:hover {
+  color: #409eff;
+}
+
+.citation-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.citation-group {
+  margin-bottom: 10px;
+}
+
+.citation-group:last-child {
+  margin-bottom: 0;
+}
+
+.citation-doc {
+  color: #606266;
+  margin-bottom: 4px;
+}
+
+.citation-count {
+  color: #c0c4cc;
+  margin-left: 4px;
+}
+
+/* 分片链接行：同一文档下的多条分片依次排开，超宽自动换行 */
+.citation-links {
+  margin-left: 18px;
+  line-height: 20px;
+}
+
+.citation-link {
+  color: #409eff;
+  cursor: pointer;
+  margin-right: 12px;
+  transition: color 0.2s;
+}
+
+.citation-link:last-child {
+  margin-right: 0;
+}
+
+.citation-link:hover {
+  color: #66b1ff;
+  text-decoration: underline;
+}
+
+/* 引用切片弹窗 */
+.chunk-dialog-body {
+  min-height: 120px;
+}
+
+.chunk-meta {
+  margin: 0 0 12px;
+  color: #606266;
+  font-size: 14px;
+}
+
+.chunk-index {
+  margin-left: 8px;
+  color: #909399;
+  font-size: 12px;
+}
+
+.chunk-text {
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 12px 16px;
+  background: #f7f8fa;
+  border-radius: 6px;
+  color: #303133;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chunk-empty {
+  text-align: center;
+  color: #909399;
+  padding: 32px 0;
 }
 
 @keyframes blink {

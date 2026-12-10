@@ -87,6 +87,15 @@ public class DocumentService extends ServiceImpl<DocumentMapper, Document> {
     }
 
     /**
+     * 按切片主键取原文（问答页展开引用来源用）。
+     * <p>文档重建会整体清掉旧切片，此时返回 null，由调用方转成「来源已失效」提示。
+     * 越权校验不在这里：谁能看这段引用由 chat 模块按提问记录判断。</p>
+     */
+    public DocumentChunk chunk(Long chunkId) {
+        return chunkId == null ? null : chunkMapper.selectById(chunkId);
+    }
+
+    /**
      * 提交上传文档：事务内 INSERT(UPLOADED) + CAS 认领，提交后异步 ETL。
      * <p>
      * 事务内调用（分片上传回调）加入外层事务，事务外调用自开事务。

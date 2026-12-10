@@ -1,9 +1,13 @@
 package com.qiujie.chat.service;
 
+import com.qiujie.chat.dto.ChatChunkVO;
 import com.qiujie.chat.dto.ChatRequest;
 import com.qiujie.chat.entity.ChatSession;
+import com.qiujie.chat.mapper.ChatQaCitationMapper;
 import com.qiujie.chat.store.ChatSessionStore;
 import com.qiujie.common.enums.BusinessStatusEnum;
+import com.qiujie.document.entity.DocumentChunk;
+import com.qiujie.document.service.DocumentService;
 import com.qiujie.security.ServiceException;
 import com.qiujie.staff.service.SecurityUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +34,10 @@ public class ChatService {
     private ChatQaService chatQaService;
     @Autowired
     private SecurityUtil securityUtil;
+    @Autowired
+    private ChatQaCitationMapper citationMapper;
+    @Autowired
+    private DocumentService documentService;
 
     /**
      * 流式对话入口。
@@ -80,6 +88,26 @@ public class ChatService {
         if (owns(sessionStore.getById(sessionId))) {
             sessionStore.delete(sessionId);
         }
+    }
+
+    /**
+     * 按切片 ID 取引用原文（聊天页「参考来源」展开用）。
+     * <p>两道闸：切片必须是当前用户被引用过的那个（{@code chat_qa_citation} 与本人
+     * {@code chat_qa_record} 关联），避免绕过文档权限按 ID 枚举知识库；
+     * 切片可能已被重建文档时清理，查不到返回 null 由调用方转成提示。</p>
+     */
+    public ChatChunkVO citationChunk(Long chunkId) {
+        Integer staffId = currentStaffId();
+        if (chunkId == null || staffId == null) {
+            return null;
+        }
+        if (citationMapper.countCitedByStaff(chunkId, staffId) == 0) {
+            return null;
+        }
+        DocumentChunk chunk = documentService.chunk(chunkId);
+        return chunk == null ? null
+                : new ChatChunkVO(chunk.getId(), chunk.getDocumentName(),
+                        chunk.getChunkIndex(), chunk.getChunkText());
     }
 
     private boolean owns(ChatSession session) {

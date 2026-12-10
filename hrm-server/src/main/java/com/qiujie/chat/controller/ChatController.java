@@ -1,5 +1,6 @@
 package com.qiujie.chat.controller;
 
+import com.qiujie.chat.dto.ChatChunkVO;
 import com.qiujie.chat.dto.ChatRequest;
 import com.qiujie.chat.entity.ChatSession;
 import com.qiujie.chat.service.ChatService;
@@ -71,5 +72,18 @@ public class ChatController {
     public ResponseDTO deleteSession(@PathVariable Long id) {
         chatService.deleteSession(id);
         return Response.success();
+    }
+
+    /**
+     * 查看引用切片原文（问答页「参考来源」展开）。
+     * <p>只能查看本人提问时真正被引用过的切片，越权返回 403。</p>
+     */
+    @GetMapping("/citations/{chunkId}")
+    public ResponseDTO citationChunk(@PathVariable Long chunkId) {
+        ChatChunkVO chunk = chatService.citationChunk(chunkId);
+        if (chunk == null) {
+            return Response.error("来源不存在或已失效");
+        }
+        return Response.success(chunk);
     }
 }

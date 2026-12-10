@@ -2,6 +2,7 @@ package com.qiujie.chat.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qiujie.chat.ChatProperties;
+import com.qiujie.chat.dto.ChatCitationVO;
 import com.qiujie.chat.entity.ChatMessage;
 import com.qiujie.chat.entity.ChatSession;
 import com.qiujie.ai.ChatClient;
@@ -239,15 +240,31 @@ public class ChatQaService {
     private void finish(SseEmitter emitter, Long sessionId, String userQuestion, String answer,
                         Integer staffId, EvidenceAssessmentService.Assessment assessment,
                         List<SearchResult> usedResults, boolean llmAnswered, long latencyMs) throws Exception {
-        saveAssistantMessage(sessionId, answer);
+        List<ChatCitationVO> citations = citationsFor(usedResults, llmAnswered);
+        // 引用随回答一起落库：历史消息读出来自带来源，刷新/切会话/翻页都不丢
+        saveAssistantMessage(sessionId, answer, citations);
         String evidenceLevel = assessment == null ? null : assessment.level().name();
         // 「作答」= 模型确实产出了回答且证据不是 NONE；兜底文案与无证据都不算
         boolean answered = llmAnswered && assessment != null
                 && assessment.level() != EvidenceLevel.NONE;
         qaRecordWriter.save(userQuestion, answer, staffId, evidenceLevel, answered, usedResults, latencyMs);
-        emitter.send(SseEmitter.event().name("meta")
-                .data(MAPPER.writeValueAsString(Map.of("conversationId", sessionId))));
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("conversationId", sessionId);
+        meta.put("citations", citations);
+        emitter.send(SseEmitter.event().name("meta").data(MAPPER.writeValueAsString(meta)));
         emitter.complete();
+    }
+
+    /**
+     * 组装下发给前端的引用列表。
+     * <p>两条过滤：兜底文案不是文档依据，不能给用户「有出处」的错觉；邻窗切片只是上下文补充，
+     * 与审计表 {@code chat_qa_citation} 同口径排除。包内可见以便单测直接断言。</p>
+     */
+    static List<ChatCitationVO> citationsFor(List<SearchResult> usedResults, boolean llmAnswered) {
+        if (!llmAnswered) {
+            return List.of();
+        }
+        return QaRecordWriter.citable(usedResults).stream().map(ChatCitationVO::of).toList();
     }
 
     /** 推 error 事件并结束连接（不用 completeWithError，避免错误分发改写成 200）。 */
@@ -273,22 +290,40 @@ public class ChatQaService {
         if (sessionId == null) {
             return;
         }
-        insertMessage(sessionId, "USER", question);
+        insertMessage(sessionId, "USER", question, null);
     }
 
-    private void saveAssistantMessage(Long sessionId, String answer) {
+    /**
+     * 落库助手回答。
+     * <p>引用快照写进 {@code structured_payload}，历史消息查询时原样带出——
+     * 引用只在 SSE meta 里出现过的话，刷新页面就再也找不回来了。</p>
+     */
+    private void saveAssistantMessage(Long sessionId, String answer, List<ChatCitationVO> citations) {
         if (sessionId == null) {
             return;
         }
-        insertMessage(sessionId, "ASSISTANT", answer);
+        insertMessage(sessionId, "ASSISTANT", answer, citations == null || citations.isEmpty()
+                ? null
+                : toStructuredPayload(citations));
     }
 
-    private void insertMessage(Long sessionId, String role, String content) {
+    /** 引用列表序列化为 JSON；失败时退化为 null，不能让消息写入因展示数据而失败。 */
+    private String toStructuredPayload(List<ChatCitationVO> citations) {
+        try {
+            return MAPPER.writeValueAsString(Map.of("citations", citations));
+        } catch (Exception e) {
+            log.warn("Serialize citations failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private void insertMessage(Long sessionId, String role, String content, String structuredPayload) {
         LocalDateTime now = LocalDateTime.now();
         messageMapper.insert(new ChatMessage()
                 .setSessionId(sessionId)
                 .setRole(role)
                 .setContent(content)
+                .setStructuredPayload(structuredPayload)
                 .setCreateTime(now));
 
         ChatSession session = sessionMapper.selectById(sessionId);

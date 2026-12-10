@@ -30,6 +30,13 @@ public class ChatMessage implements Serializable {
     @TableField("content")
     private String content;
 
+    /**
+     * 结构化载荷（JSON 字符串）：助手消息在此保存引用来源等展示数据。
+     * <p>没有附带数据的消息保持 null，不写空数组。</p>
+     */
+    @TableField("structured_payload")
+    private String structuredPayload;
+
     @TableField("create_time")
     private LocalDateTime createTime;
 }

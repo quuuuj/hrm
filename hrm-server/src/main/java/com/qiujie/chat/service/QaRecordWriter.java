@@ -99,8 +99,11 @@ public class QaRecordWriter {
         }
     }
 
-    /** 只有真正被检索命中的切片算引用；邻窗扩展只是让上下文连贯，不是模型依据。 */
-    private List<SearchResult> citable(List<SearchResult> usedResults) {
+    /**
+     * 只有真正被检索命中的切片算引用；邻窗扩展只是让上下文连贯，不是模型依据。
+     * <p>包内共享：SSE 下发给前端的引用列表走同一口径，保证界面与审计表一致。</p>
+     */
+    static List<SearchResult> citable(List<SearchResult> usedResults) {
         if (usedResults == null || usedResults.isEmpty()) {
             return List.of();
         }

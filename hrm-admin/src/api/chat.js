@@ -155,3 +155,11 @@ export const deleteConversation = (id) => {
     method: 'delete'
   })
 }
+
+/** 取引用切片原文，用于展开「参考来源」时查看完整上下文 */
+export const queryCitationChunk = (chunkId) => {
+  return request({
+    url: url + '/citations/' + chunkId,
+    method: 'get'
+  })
+}

@@ -81,6 +81,16 @@ public class DocumentChunkMapper {
                 ROW_MAPPER, documentId);
     }
 
+    /** 按切片主键取单条原文；切片已被清理时返回 null。 */
+    public DocumentChunk selectById(Long chunkId) {
+        List<DocumentChunk> list = jdbc.query(
+                "SELECT id, document_id, document_name, chunk_index, chunk_text, token_count, "
+                + "chunk_summary, char_start, char_end, create_time "
+                + "FROM kb_chunk WHERE id = ?",
+                ROW_MAPPER, chunkId);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
     /** 幂等清理某文档全部切片与向量（不存在也成功）。 */
     public void deleteByDocumentId(Long documentId) {
         jdbc.update("DELETE FROM kb_chunk WHERE document_id = ?", documentId);
