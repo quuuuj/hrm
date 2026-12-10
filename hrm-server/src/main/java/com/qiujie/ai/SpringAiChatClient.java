@@ -1,33 +1,29 @@
-package com.qiujie.chat.llm;
+package com.qiujie.ai;
 
-import jakarta.annotation.PostConstruct;
+import org.springframework.ai.chat.messages.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * {@link ChatLlm} 的 Spring AI 实现——全模块唯一的 ChatClient。
+ * {@link com.qiujie.ai.ChatClient} 的 Spring AI 实现。
+ * <p>
+ * 底层的 {@link ChatClient} 由 {@link AiConfig} 按 {@code ai.chat.*} 手动构造并注入，
+ * 不走 Spring AI 自动装配——后者无法给对话和嵌入分别指定平台地址。
+ * </p>
  */
-@Component
-public class SpringAiChatLlm implements ChatLlm {
+public class SpringAiChatClient implements com.qiujie.ai.ChatClient {
 
-    private static final Logger log = LoggerFactory.getLogger(SpringAiChatLlm.class);
+    private static final Logger log = LoggerFactory.getLogger(SpringAiChatClient.class);
 
-    @Autowired
-    private ChatClient.Builder chatClientBuilder;
+    private final ChatClient chatClient;
 
-    private ChatClient chatClient;
-
-    @PostConstruct
-    public void init() {
-        this.chatClient = chatClientBuilder.build();
+    public SpringAiChatClient(ChatClient chatClient) {
+        this.chatClient = chatClient;
     }
 
     @Override
@@ -43,7 +39,7 @@ public class SpringAiChatLlm implements ChatLlm {
             String content = spec.call().content();
             return (content == null || content.isBlank()) ? null : content;
         } catch (Exception e) {
-            log.error("ChatLlm chat failed", e);
+            log.error("ChatClient.chat failed", e);
             return null;
         }
     }
@@ -70,10 +66,10 @@ public class SpringAiChatLlm implements ChatLlm {
         } catch (Exception e) {
             // 已推送的片段用户已经看到，返回半成品由上层决定如何收尾，避免界面与库内不一致
             if (answer.length() == 0) {
-                log.error("ChatLlm chatStream failed", e);
+                log.error("ChatClient.chatStream failed", e);
                 return null;
             }
-            log.warn("ChatLlm chatStream interrupted after {} chars: {}", answer.length(), e.getMessage());
+            log.warn("ChatClient.chatStream interrupted after {} chars: {}", answer.length(), e.getMessage());
         }
         return answer.length() == 0 ? null : answer.toString();
     }
@@ -88,7 +84,7 @@ public class SpringAiChatLlm implements ChatLlm {
                     .content();
             return (content == null || content.isBlank()) ? null : content.trim();
         } catch (Exception e) {
-            log.warn("ChatLlm call failed: {}", e.getMessage());
+            log.warn("ChatClient.call failed: {}", e.getMessage());
             return null;
         }
     }

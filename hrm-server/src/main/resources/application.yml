@@ -1,6 +1,6 @@
 # 主配置（唯一配置文件）
-# 本地默认值直接写字面值；仅敏感项（LLM_API_KEY / JWT_SECRET / LLM_BASE_URL / LLM_CHAT_MODEL /
-# LLM_EMBEDDING_MODEL / LLM_RERANK_MODEL）通过 hrm-server/.env 注入，统一收敛到 llm.* 配置块
+# 本地默认值直接写字面值；仅敏感项（AI_*_API_KEY、AI_*_BASE_URL 等模型平台连接信息、
+# JWT_SECRET）通过 hrm-server/.env 注入，统一收敛到 ai.* 配置块
 # （兼容任意 cwd：项目根目录或 hrm-server/，IDEA/命令行均可启动）
 
 spring:
@@ -44,25 +44,6 @@ spring:
 
   main:
     allow-bean-definition-overriding: true
-
-  ai:
-    openai:
-      # 与 llm.* 同源，避免同一份凭据在多处重复声明
-      api-key: ${llm.api-key}
-      base-url: ${llm.base-url}
-      chat:
-        options:
-          model: ${llm.chat-model}
-      embedding:
-        options:
-          model: ${llm.embedding-model}
-    # 模型端点故障时默认重试 10 次、指数退避，用户会长时间停在「思考中」
-    retry:
-      max-attempts: 2
-      backoff:
-        initial-interval: 500ms
-        multiplier: 2
-        max-interval: 2s
 
 server:
   port: 8888
@@ -109,14 +90,32 @@ notification:
 file-task:
   retention-days: 30
 
-# 大模型公共凭据与模型名：问答（Spring AI）、嵌入、重排、Excel 表头匹配共用一套
-# 键名与 .env 中的 LLM_* 环境变量一一对应
-llm:
-  base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
-  api-key: ${LLM_API_KEY:}
-  chat-model: ${LLM_CHAT_MODEL:qwen3.7-flash}
-  embedding-model: ${LLM_EMBEDDING_MODEL:qwen3.7-text-embedding-flash}
-  rerank-model: ${LLM_RERANK_MODEL:qwen3.7-text-rerank}
+# AI 模型平台：对话、嵌入、重排三组彼此独立，可分别指向不同平台（OpenAI 兼容协议）
+# 模型对象由 com.qiujie.ai.AiConfig 手动构造，不走 Spring AI 自动装配
+# 键名与 .env 中的 AI_* 环境变量一一对应；同一平台时三组的 base-url / api-key 写相同值
+ai:
+  chat:
+    base-url: ${AI_CHAT_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+    api-key: ${AI_CHAT_API_KEY:}
+    model: ${AI_CHAT_MODEL:qwen3.7-flash}
+    timeout: 60s
+  embedding:
+    base-url: ${AI_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+    api-key: ${AI_EMBEDDING_API_KEY:}
+    model: ${AI_EMBEDDING_MODEL:qwen3.7-text-embedding-flash}
+    timeout: 30s
+  rerank:
+    base-url: ${AI_RERANK_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+    api-key: ${AI_RERANK_API_KEY:}
+    model: ${AI_RERANK_MODEL:qwen3.7-text-rerank}
+    timeout: 15s
+
+# AI 对话/嵌入重试（模型端点故障时退避；次数过多会让用户长时间停在「思考中」）
+ai-retry:
+  max-attempts: 2
+  initial-interval: 500ms
+  multiplier: 2
+  max-interval: 2s
 
 # MinIO 对象存储
 storage:
@@ -144,9 +143,12 @@ chat:
     rrf-k: 60
     window-size: 1
     rerank:
+      # 以下三项是检索策略；连接地址 / 密钥 / 模型与超时在 ai.rerank.*，两者命名空间不同
       enabled: true
       # RRF 融合后进入精排的候选数量；需 ≥ top-k 才有精排意义
       candidate-pool-size: 30
+      # 单条候选送重排前的截断字数；免费档对单条输入长度有限制（实测超约 640 字被拒）
+      max-chars-per-doc: 600
   qa:
     evidence-none-threshold: 0.0
     evidence-weak-threshold: 0.3

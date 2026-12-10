@@ -1,4 +1,4 @@
-package com.qiujie.chat.llm;
+package com.qiujie.ai;
 
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.lang.Nullable;
@@ -7,13 +7,13 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 统一问答 LLM 调用领域端口（Port）。
+ * 对话模型端口：生成文本。
  * <p>
- * 遵循 RFC #69：收拢为单一 ChatClient，承担主对话与轻量提示（意图识别/改写）。
- * 删除工具体系与 L1/L2 摘要方法。
+ * 业务层只依赖本接口，不关心底层是哪家平台、用什么 SDK。三个能力里只有它是
+ * 真正的大语言模型（嵌入产出向量、重排产出分数）。
  * </p>
  */
-public interface ChatLlm {
+public interface ChatClient {
 
     /**
      * 主对话调用。
@@ -21,7 +21,7 @@ public interface ChatLlm {
      * @param historyMessages 历史消息窗口（已按字符预算截断）
      * @param userMessage     当前用户输入
      * @param systemPrompt    系统提示词（含员工档案注入或检索上下文）
-     * @return LLM 回复文本；失败或空返回 null
+     * @return 模型回复文本；失败或空返回 null
      */
     @Nullable
     String chat(List<Message> historyMessages, String userMessage, @Nullable String systemPrompt);

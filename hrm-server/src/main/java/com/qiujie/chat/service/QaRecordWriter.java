@@ -45,8 +45,8 @@ public class QaRecordWriter {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    /** 回答所用模型名：与问答主链路共用 llm.chat-model，写进审计行便于按版本回溯 */
-    @Value("${llm.chat-model}")
+    /** 回答所用模型名：与问答主链路共用 ai.chat.model，写进审计行便于按版本回溯 */
+    @Value("${ai.chat.model}")
     private String chatModel;
 
     private TransactionTemplate transactionTemplate;

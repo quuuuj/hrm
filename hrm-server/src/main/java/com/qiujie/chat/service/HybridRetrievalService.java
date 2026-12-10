@@ -1,7 +1,8 @@
 package com.qiujie.chat.service;
 
-import org.springframework.ai.embedding.EmbeddingModel;
 import jakarta.annotation.PostConstruct;
+import com.qiujie.ai.EmbeddingClient;
+import com.qiujie.ai.RerankClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,7 @@ import java.util.stream.Collectors;
  * <p>
  * 两路检索都基于单表 {@code kb_chunk}（切片原文、文档名快照、向量同表）：
  * 向量通道走 HNSW 部分索引，关键词通道走 ILIKE；融合键为 chunk id，不需要跨表 JOIN。
- * RRF 只看排名不看语义相关度，精排由 DashScope rerank 模型补足；重排不可用时
+ * RRF 只看排名不看语义相关度，精排由重排模型（{@link RerankClient}）补足；重排不可用时
  * 自动退回 RRF 顺序，检索链路不中断。
  * </p>
  */
@@ -29,10 +30,10 @@ public class HybridRetrievalService {
     private static final Logger log = LoggerFactory.getLogger(HybridRetrievalService.class);
 
     @Autowired
-    private EmbeddingModel embeddingModel;
+    private EmbeddingClient embeddingClient;
 
     @Autowired
-    private DashScopeRerankClient rerankClient;
+    private RerankClient rerankClient;
 
     @Autowired
     @Qualifier("kbDataSource")
@@ -78,14 +79,44 @@ public class HybridRetrievalService {
         // 先精排再截断：RRF 只看名次，topK 以内的语义顺序由重排模型决定
         List<SearchResult> pool = fused.size() > rerankPoolSize ? fused.subList(0, rerankPoolSize) : fused;
         String primaryQuery = queries.isEmpty() ? null : queries.get(0);
-        List<SearchResult> ranked = rerankClient.rerank(primaryQuery, pool, topK);
+        List<SearchResult> ranked = rerank(primaryQuery, pool, topK);
         if (ranked.size() > topK) ranked = new ArrayList<>(ranked.subList(0, topK));
         return expandNeighborWindows(ranked);
     }
 
+    /**
+     * 对候选做精排，返回按重排分数降序的结果；候选按 chunkId 去重（取最高分）。
+     * <p>重排只负责打分，排序与截断是检索策略，留在本类。重排不可用时原样返回候选，
+     * 由调用方按 RRF 顺序继续——RRF 融合结果本身就是可用的排序。</p>
+     */
+    private List<SearchResult> rerank(String query, List<SearchResult> candidates, int topN) {
+        if (candidates == null || candidates.isEmpty() || query == null || query.isBlank()) {
+            return candidates;
+        }
+        List<String> texts = candidates.stream().map(SearchResult::chunkText).toList();
+        List<Double> scores = rerankClient.scores(query, texts);
+        if (scores == null) {
+            return candidates;
+        }
+
+        List<SearchResult> reranked = new ArrayList<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            SearchResult c = candidates.get(i);
+            double score = scores.get(i);
+            // score 决定排序，relevance 供证据充分度评估使用——重排分是真正的语义相关度
+            // channels 原样透传：重排不改变「这条从哪个检索通道来的」这一事实
+            reranked.add(new SearchResult(c.chunkText(), c.documentName(), c.documentId(),
+                    c.chunkId(), score, "rerank", score, c.channels()));
+        }
+        reranked.sort((a, b) -> Double.compare(b.score(), a.score()));
+        log.info("Reranked {} candidates, top score={}", reranked.size(),
+                String.format("%.3f", reranked.get(0).score()));
+        return reranked;
+    }
+
     private List<SearchResult> vectorSearch(String query) {
         try {
-            float[] vec = embeddingModel.embed(query);
+            float[] vec = embeddingClient.embed(query);
             com.pgvector.PGvector pgVec = new com.pgvector.PGvector(vec);
             // 切片与向量同表：一次查询直接拿到文本与展示名，无需回表或解析 JSON
             String sql = """

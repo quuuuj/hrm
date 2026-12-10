@@ -9,9 +9,9 @@ import com.qiujie.document.util.ChunkUtil;
 import com.qiujie.document.util.DocumentParserUtil;
 import com.qiujie.document.util.TextCleanupUtil;
 import com.qiujie.util.StorageCompressor;
+import com.qiujie.ai.EmbeddingClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,7 +20,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,9 +45,6 @@ public class IngestionPipeline {
     private static final int PREVIEW_MAX_CHARS = 500;
     private static final int REASON_MAX_CHARS = 500;
 
-    /** 向量化每批文本数：与 DashScope 单次上限一致，任一批失败整篇不落库。 */
-    private static final int EMBED_BATCH_SIZE = 10;
-
     /** 最大切片字符数 */
     @Value("${kb.chunk.max-size}")
     private int chunkMaxSize;
@@ -67,7 +63,7 @@ public class IngestionPipeline {
     private MinioStorageService storageService;
 
     @Autowired
-    private EmbeddingModel embeddingModel;
+    private EmbeddingClient embeddingClient;
 
     /** 执行摄入（工作线程调用，无 Spring 事务；PG 侧 best-effort）。调用前文档必须已被认领为 PROCESSING。 */
     void run(Long documentId) {
@@ -97,7 +93,8 @@ public class IngestionPipeline {
         List<ChunkUtil.ChunkResult> chunks = ChunkUtil.split(fullText, chunkMaxSize, chunkOverlap);
 
         // 向量化先于落库：任一批失败就抛异常，整篇不写切片（顶层结算 FAILED）
-        List<float[]> vectors = embedAll(chunks.stream().map(ChunkUtil.ChunkResult::text).toList());
+        // 向量化由 EmbeddingClient 分批；任一批失败即抛出，整篇不写切片（顶层结算 FAILED）
+        List<float[]> vectors = embeddingClient.embedAll(chunks.stream().map(ChunkUtil.ChunkResult::text).toList());
         String documentName = document.getOldName() == null ? "" : document.getOldName();
         for (int i = 0; i < chunks.size(); i++) {
             ChunkUtil.ChunkResult cr = chunks.get(i);
@@ -112,16 +109,6 @@ public class IngestionPipeline {
         }
 
         return Optional.of(new EtlOutcome(fullText, chunks.size()));
-    }
-
-    /** 按 10 条一批调用 EmbeddingModel；任一批异常直接抛出，由顶层结算为 FAILED。 */
-    private List<float[]> embedAll(List<String> texts) {
-        List<float[]> all = new ArrayList<>(texts.size());
-        for (int start = 0; start < texts.size(); start += EMBED_BATCH_SIZE) {
-            int end = Math.min(start + EMBED_BATCH_SIZE, texts.size());
-            all.addAll(embeddingModel.embed(texts.subList(start, end)));
-        }
-        return all;
     }
 
     /** 取对象存储中的源文件，按需解压后解析清洗成可落库的纯文本。 */

@@ -197,9 +197,9 @@ graph TB
     end
 
     subgraph ExternalModel["可配置的大模型服务"]
-        LLM[对话模型：由 LLM_CHAT_MODEL 配置]
-        Embed[Embedding 模型：由 LLM_EMBEDDING_MODEL 配置]
-        Rerank[重排模型：由 LLM_RERANK_MODEL 配置]
+        LLM[对话模型：由 AI_CHAT_* 配置]
+        Embed[Embedding 模型：由 AI_EMBEDDING_* 配置]
+        Rerank[重排模型：由 AI_RERANK_* 配置]
     end
 
     subgraph Persistence["多引擎存储层"]
@@ -359,14 +359,18 @@ cp hrm-server/.env.example hrm-server/.env
 然后在 `hrm-server/.env` 中填写实际值：
 
 ```properties
-LLM_API_KEY=<API密钥>
-JWT_SECRET=<JWT_SECRET>
+# 对话、嵌入、重排三组独立配置，可分别指向不同平台；同一平台时地址与密钥写相同值
+AI_CHAT_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode
+AI_CHAT_API_KEY=<API密钥>
+AI_CHAT_MODEL=qwen3.7-flash
+AI_EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode
+AI_EMBEDDING_API_KEY=<API密钥>
+AI_EMBEDDING_MODEL=qwen3.7-text-embedding-flash
+AI_RERANK_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode
+AI_RERANK_API_KEY=<API密钥>
+AI_RERANK_MODEL=qwen3.7-text-rerank
 
-# 换 LLM 服务商/模型时再改这几项
-LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode
-LLM_CHAT_MODEL=qwen3.7-flash
-LLM_EMBEDDING_MODEL=qwen3.7-text-embedding-flash
-LLM_RERANK_MODEL=qwen3.7-text-rerank
+JWT_SECRET=<JWT_SECRET>
 ```
 
 后端通过 `application.yml` 中的 `spring.config.import: optional:file:.env[.properties]` 读取 `.env`，无需手动 export。
@@ -421,10 +425,10 @@ npm run serve
 
 | 配置键 | 说明 |
 | :--- | :--- |
-| `llm.*` | 对话 / Embedding / 重排模型的凭据、端点与模型名，来自 `.env` 的 `LLM_*` 变量 |
-| `kb.enabled` | 知识库模块总开关 |
+| `ai.*` | 对话 / Embedding / 重排模型各自的地址、密钥、模型名与超时，来自 `.env` 的 `AI_*` 变量；三组可指向不同平台 |
+| `ai-retry.*` | 对话等模型调用的重试次数与退避参数 |
 | `kb.chunk.*` | 文档切块长度与重叠字符数 |
-| `chat.retrieval.*` | 向量/关键词召回条数、RRF 融合参数、重排开关与候选池大小 |
+| `chat.retrieval.*` | 向量/关键词召回条数、RRF 融合参数、重排开关与候选池大小（连接信息在 `ai.rerank.*`） |
 | `chat.qa.*` | 问答证据充分度分级阈值 |
 | `chat.window-max-chars` / `chat.max-context-chars` | 会话窗口与检索上下文长度预算 |
 | `notification.retention-days` | 站内通知保留天数（默认 30，定时清理） |

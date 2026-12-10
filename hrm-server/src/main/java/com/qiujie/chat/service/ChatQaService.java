@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qiujie.chat.ChatProperties;
 import com.qiujie.chat.entity.ChatMessage;
 import com.qiujie.chat.entity.ChatSession;
-import com.qiujie.chat.llm.ChatLlm;
+import com.qiujie.ai.ChatClient;
 import com.qiujie.chat.mapper.ChatMessageMapper;
 import com.qiujie.chat.mapper.ChatSessionMapper;
 import com.qiujie.chat.service.IntentGate.GateResult;
@@ -56,7 +56,7 @@ public class ChatQaService {
     @Autowired
     private ConversationWindow conversationWindow;
     @Autowired
-    private ChatLlm chatLlm;
+    private ChatClient chatLlm;
     @Autowired
     private HybridRetrievalService searchProvider;
     @Autowired
