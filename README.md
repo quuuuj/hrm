@@ -8,11 +8,22 @@
 |:-----|:----------------------------|
 | 项目文档 | 公众号：自由的猎人                   |
 
-
-
 **演示账号**：`admin` / `123456`
 
 > 线上环境用于功能演示与验收，请勿录入真实员工信息与薪酬数据。
+
+## 🤝 赞助合作
+
+<table>
+  <tr>
+    <td><a href="https://grooroute.com/sign-up?aff=FepC"><img src="https://grooroute.com/grooroute/icon-192.png" alt="GrooRoute Pro" width="180" /></a></td>
+    <td>
+      <strong>感谢 GrooRoute Pro 赞助数智人事</strong><br />
+      GrooRoute Pro 提供文本和图片模型 API<br />
+      <a href="https://grooroute.com/sign-up?aff=FepC"><strong>注册 GrooRoute Pro </strong></a>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -50,11 +61,13 @@
 系统各主要功能模块页面效果如下：
 
 ### 1. 登录认证与首页仪表盘
+
 | 登录界面 | 首页仪表盘（工作台与考勤日历） |
 | :---: | :---: |
 | ![登录界面](img/readme/01-login.png) | ![首页仪表盘](img/readme/02-dashboard.png) |
 
 ### 2. 系统管理
+
 | 员工管理 | 部门管理 |
 | :---: | :---: |
 | ![员工管理](img/readme/03-staff-management.png) | ![部门管理](img/readme/04-dept-management.png) |
@@ -62,11 +75,13 @@
 | ![文件管理](img/readme/05-file-management.png) | |
 
 ### 3. 权限管理
+
 | 角色权限分配 | 菜单权限配置 |
 | :---: | :---: |
 | ![角色管理](img/readme/06-role-permission.png) | ![菜单管理](img/readme/07-menu-management.png) |
 
 ### 4. 考勤与审批管理
+
 | 请假申请与审批 | 考勤表现分析 |
 | :---: | :---: |
 | ![请假审批](img/readme/08-leave-approval.png) | ![考勤表现](img/readme/09-attendance-record.png) |
@@ -74,11 +89,13 @@
 | ![加班详情](img/readme/10-overtime-detail.png) | |
 
 ### 5. 财务与社保管理
+
 | 员工薪资管理 | 参保城市与五险一金比例 |
 | :---: | :---: |
 | ![薪资管理](img/readme/11-salary-management.png) | ![参保城市](img/readme/12-social-insurance.png) |
 
 ### 6. 智能问答
+
 | 智能问答（会话与流式回答） |
 | :---: |
 | ![智能问答](img/readme/14-smart-qa.png) |
@@ -317,6 +334,7 @@ com.qiujie.chat/
 ## 🚀 本地快速启动指南
 
 ### 1. 启动本地依赖容器
+
 项目本地所需的中间件（MySQL 8.1、Redis 5.0、PostgreSQL/pgvector 16、MinIO）由 `docker/local/docker-compose.yml` 统一编排，所有值直接写在 compose 文件里，无需 `.env`：
 
 ```bash
@@ -325,6 +343,7 @@ docker compose -f docker/local/docker-compose.yml up -d
 ```
 
 容器就绪后，本地默认连接信息：
+
 - **MySQL**：`localhost:3306`，`root/123456`
 - **Redis**：`localhost:6379`（无密码）
 - **PostgreSQL (pgvector)**：`localhost:5432`，`root/123456`，数据库 `hrm_kb`
@@ -333,6 +352,7 @@ docker compose -f docker/local/docker-compose.yml up -d
 ---
 
 ### 2. 初始化本地数据库
+
 首次启动容器后，按项目实际数据库配置导入初始化脚本：
 
 ```bash
@@ -350,6 +370,7 @@ psql -h 127.0.0.1 -p 5432 -U root -d hrm_kb -f db/postgresql/hrm_kb.sql
 ---
 
 ### 3. 配置本地开发环境参数
+
 `.env` 只放真正敏感的项；本地中间件凭据、端口、运行参数都已字面值写在 `application.yml` / `docker/local/docker-compose.yml`。需要启用智能问答或知识库时，在 `hrm-server/` 目录创建 `.env`（可参考 `hrm-server/.env.example`），至少配置：
 
 ```bash
@@ -378,18 +399,21 @@ JWT_SECRET=<JWT_SECRET>
 ---
 
 ### 4. 启动后端服务
+
 ```bash
 cd hrm-server
 
 # 启动 Spring Boot 后端服务（默认端口 8888）
 mvn spring-boot:run
 ```
+
 - 后端服务启动成功后，可在浏览器访问 OpenAPI 接口文档：`http://localhost:8888/swagger-ui.html`
 - 健康检查：`http://localhost:8888/actuator/health`
 
 ---
 
 ### 5. 启动前端服务
+
 前端通过 `hrm-admin/.env` 指定后端地址（该文件不入库，需本地创建）：
 
 ```ini
