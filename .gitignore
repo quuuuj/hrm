@@ -55,6 +55,11 @@ docs/*
 !docs/import/
 !docs/import/*.xlsx
 
+# 系列教程正文入库（docs/note 仅编号文章入库，写作指引与核对记录留在本地）
+!docs/note/
+docs/note/*
+!docs/note/[0-9][0-9]-*.md
+
 # Uploaded/runtime files
 file/
 *.xlsx
